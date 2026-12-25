@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-remote",
+    "description": "通过局域网网址和二维码远程使用完整的官方 dsh web 界面（支持 web / desktop / opentui / tui）。",
+    "detail": "detail/DETAIL.zh.md"
+  }
+}

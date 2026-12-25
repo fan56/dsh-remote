@@ -1,0 +1,18 @@
+# dsh-remote bundle patch: mounts the LAN Web reverse-proxy plugin into the
+# profile's assembly tree under the stable plugin id `dsh-remote`.
+#
+# Modes:
+#   - auto (default): uses `in-process` inside `dsh --profile web`, and
+#     `managed-web` inside `desktop` / `opentui` / `tui` (spawns a loopback
+#     `dsh --profile web --no-open --host 127.0.0.1 --port 0` child guarded by
+#     DSH_REMOTE_UPSTREAM_CHILD=1).
+#
+# Configuration lives here (`config:`) or in the settings panel.
+
+- insert:
+    - id: dsh-remote
+      name: '@aiwayds/dsh-remote'
+      config:
+        enabled: true
+        host: auto
+        port: 3890

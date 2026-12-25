@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-remote",
+    "description": "Expose the authentic official dsh web UI over your local network with token/QR login (supports web, desktop, opentui, and tui).",
+    "detail": "detail/DETAIL.md"
+  }
+}
