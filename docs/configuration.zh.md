@@ -37,12 +37,26 @@
 
 ## `/remote` 命令
 
-- `/remote status` — 查看运行状态、模式、网址和在线设备数
+- `/remote status` — 查看运行状态、模式、网址、TLS 状态和在线设备数
 - `/remote on` / `/remote off` — 启动或停止局域网监听
 - `/remote rotate` — 轮换访问令牌并断开所有已登录设备
 - `/remote kick [id|all]` — 断开指定或全部设备
 - `/remote qr` — 输出当前登录链接与终端二维码
 
-## 持久化文件
+## 持久化与证书文件
 
-密钥与访问令牌保存在 `$DSH_HOME/dsh-remote-state.json`（权限 `0600`，原子写入）。不包含任何上游 `launchToken`。
+- `$DSH_HOME/dsh-remote-state.json`（权限 `0600`，原子写入）：保存 `cookieSecret` 与 `accessToken`，不包含任何上游 `launchToken`。
+- `$DSH_HOME/dsh-remote-tls/`：启用 `self-signed` 后创建，保存持久化本地 Root CA（`ca-cert.pem`、`ca-key.pem`）以及按局域网 IP 动态签发的服务器证书与私钥（私钥权限 `0600`）。
+
+## 卸载
+
+```bash
+dsh plugin --profile <profile> remove @aiwayds/dsh-remote
+```
+
+Desktop App 请在 **插件** 页面卸载 `@aiwayds/dsh-remote`。卸载不会删除以下本地运行文件：
+
+1. `$DSH_HOME/dsh-remote-state.json`（Cookie 签名密钥与访问令牌）
+2. `$DSH_HOME/dsh-remote-tls/`（`self-signed` 生成的本地 Root CA 与服务器证书）
+
+如不再需要可手动删除，并在已信任该 CA 的客户端设备上移除对应根证书。

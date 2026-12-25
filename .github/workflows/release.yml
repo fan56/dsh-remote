@@ -1,0 +1,233 @@
+# Release: publish to npm + create the GitHub Release when a v* tag is pushed.
+#
+# Hardened per the dsh-model-sync / dsh-tui-pi / dsh-feishu release incidents:
+#   - gates: build + typecheck + tests against pinned dsh closure before publish
+#   - idempotent npm publish: skips when already on npm and handles lost-response
+#     and provenance transparency-log outages
+#   - verifies publish visibility via `npm view` before declaring success
+#   - creates the GitHub Release from CHANGELOG.md's `## [x.y.z]` block and
+#     reads it back to verify it is non-empty and mentions the version
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Gate & Publish
+    if: github.repository == 'fan56/dsh-remote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm provenance (OIDC)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Install dsh CLI (pinned to the supported host — SUPPORTED below; no dist-tag float)
+        run: |
+          SUPPORTED='0.3.0-rc.4'
+          DSH_VERSION="$SUPPORTED"
+          DSH_DIR="${RUNNER_TEMP:-/tmp}/dsh-cli-install"
+          install_dsh() {
+            local ver="$1" dir="$2"
+            node -e '
+              const { execFileSync } = require("node:child_process")
+              const { writeFileSync, mkdirSync } = require("node:fs")
+              const [ver, dir] = process.argv.slice(1)
+              const deps = JSON.parse(execFileSync("npm", ["view", `@deepseek-ai/dsh@${ver}`, "dependencies", "--json"], { encoding: "utf8" }))
+              const overrides = {}
+              for (const [name, range] of Object.entries(deps ?? {})) {
+                if (name.startsWith("@deepseek-ai/") && /^[~^]/.test(range)) overrides[name] = range.replace(/^[~^]/, "")
+              }
+              mkdirSync(dir, { recursive: true })
+              writeFileSync(`${dir}/package.json`, JSON.stringify({
+                name: "dsh-ci-install",
+                private: true,
+                dependencies: { "@deepseek-ai/dsh": ver },
+                overrides,
+              }, null, 2))
+            ' "$ver" "$dir"
+            (cd "$dir" && npm install --no-audit --no-fund >/dev/null)
+          }
+          echo "dsh closure: ${DSH_VERSION} (pinned to the supported host)"
+          install_dsh "$DSH_VERSION" "$DSH_DIR" || { echo "::error:: dsh@${DSH_VERSION} won't install — fix the upstream publish wave or move SUPPORTED together with a host-adaptation PR"; exit 1; }
+          echo "${DSH_DIR}/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "DSH_CLOSURE_DIR=${DSH_DIR}/node_modules/@deepseek-ai" >> "$GITHUB_ENV"
+
+      - name: Link dsh closure types
+        run: node scripts/link-dsh-closure.mjs
+
+      - name: Assert rc.4 host closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "DSH_CLOSURE_DIR=${DSH_CLOSURE_DIR:?missing DSH_CLOSURE_DIR from pinned host install}"
+          node - "$DSH_CLOSURE_DIR" <<'NODE'
+          const fs = require('node:fs'), path = require('node:path')
+          const expected = '0.3.0-rc.4'
+          const hostDir = process.argv[2]
+          const hostPkg = path.join(hostDir, 'dsh', 'package.json')
+          const hostVer = fs.existsSync(hostPkg) ? JSON.parse(fs.readFileSync(hostPkg, 'utf8')).version : '<missing>'
+          if (hostVer !== expected) { console.error(`HOST_VERSION_ASSERT: host ${hostVer} != ${expected}`); process.exit(1) }
+          const scope = path.join(process.cwd(), 'node_modules/@deepseek-ai')
+          let count = 0; const bad = []
+          for (const name of fs.readdirSync(scope)) {
+            if (name !== 'dsh' && !name.startsWith('dsh-')) continue
+            count++
+            let v = '<missing>'
+            try { v = JSON.parse(fs.readFileSync(fs.realpathSync(path.join(scope, name, 'package.json')), 'utf8')).version } catch {}
+            if (v !== expected) bad.push(`${name}@${v}`)
+          }
+          const resolvedPkg = path.join(scope, 'dsh', 'package.json')
+          let resolved = '<missing>'
+          try { resolved = JSON.parse(fs.readFileSync(fs.realpathSync(resolvedPkg), 'utf8')).version } catch {}
+          console.log(`CLOSURE_ASSERT: host=${hostVer} resolved-dsh=${resolved} dsh*=${count} mismatch=${bad.length}`)
+          if (resolved !== expected || count === 0 || bad.length) { console.error('CLOSURE_ASSERT: FAIL ' + bad.slice(0, 10).join(', ')); process.exit(1) }
+          console.log('HOST_CLOSURE_ASSERT: PASS')
+          NODE
+
+      - name: Build & Check & Test
+        run: npm run build --if-present && npm run check --if-present && npm test
+
+      - name: Stamp package.json to the tag version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          npm version "${TAG_VERSION}" --no-git-tag-version --allow-same-version
+          echo "publishing @aiwayds/dsh-remote@${TAG_VERSION} (tag ${GITHUB_REF_NAME})"
+
+      - name: Publish to npm
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          case "$TAG_VERSION" in
+            *-alpha.*) NPM_TAG="alpha" ;;
+            *-*) NPM_TAG="next" ;;
+            *) NPM_TAG="latest" ;;
+          esac
+          echo "npm dist-tag: ${NPM_TAG}"
+          if npm view "@aiwayds/dsh-remote@${TAG_VERSION}" version >/dev/null 2>&1; then
+            echo "::warning::@aiwayds/dsh-remote@${TAG_VERSION} is already on npm — skipping publish"
+            exit 0
+          fi
+          set +e
+          PUB_OUT="$(npm publish --access public --provenance --tag "$NPM_TAG" 2>&1)"
+          PUB_RC=$?
+          set -e
+          printf '%s\n' "$PUB_OUT"
+          if [ "${PUB_RC}" -ne 0 ] && printf '%s' "$PUB_OUT" | grep -qiE "cannot publish over the previously published versions|E404|E403"; then
+            echo "::warning::publish errored but may have landed (npm's known lost-response mode) — the verify step decides"
+            exit 0
+          fi
+          if [ "${PUB_RC}" -ne 0 ] && printf '%s' "$PUB_OUT" | grep -qiE "TLOG_CREATE_ENTRY_ERROR|transparency log"; then
+            echo "::warning::provenance transparency log failed — retrying publish without --provenance"
+            set +e
+            PUB_OUT="$(npm publish --access public --tag "$NPM_TAG" 2>&1)"
+            PUB_RC=$?
+            set -e
+            printf '%s\n' "$PUB_OUT"
+            if [ "${PUB_RC}" -ne 0 ] && printf '%s' "$PUB_OUT" | grep -qiE "cannot publish over the previously published versions|E404|E403"; then
+              echo "::warning::publish errored but may have landed — the verify step decides"
+              exit 0
+            fi
+          fi
+          exit "${PUB_RC}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Verify the publish actually landed
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 30); do
+            if npm view "@aiwayds/dsh-remote@${TAG_VERSION}" version >/dev/null 2>&1; then
+              echo "verified: @aiwayds/dsh-remote@${TAG_VERSION} is visible on the registry (attempt ${attempt})"
+              exit 0
+            fi
+            echo "attempt ${attempt}/30: not visible yet; waiting 10s"
+            sleep 10
+          done
+          echo "::error::publish reported success but npm view never saw @aiwayds/dsh-remote@${TAG_VERSION} after ~5 min — inspect the registry manually before trusting this release"
+          exit 1
+
+  release:
+    name: Create GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract release notes from CHANGELOG
+        id: changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          BODY="$(awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" {capture=1; print; next}
+            capture && /^## \[/ {exit}
+            capture {print}
+          ' CHANGELOG.md)"
+          if [ -z "$BODY" ]; then
+            echo "::error::no CHANGELOG section found for [$VERSION] — refusing to create a release with an empty body"
+            exit 1
+          fi
+          {
+            echo 'BODY<<EOF_CHANGELOG'
+            echo "$BODY"
+            echo 'EOF_CHANGELOG'
+          } >> "$GITHUB_OUTPUT"
+          echo "release notes: ${#BODY} chars from CHANGELOG.md [$VERSION]"
+
+      - name: Check if GitHub Release already exists
+        id: check_release
+        env:
+          TAG: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Release $TAG already exists — skipping (preserving existing body)"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        if: steps.check_release.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          BODY: ${{ steps.changelog.outputs.BODY }}
+        run: gh release create "$TAG" --title "$TAG" --notes "$BODY" ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+
+      - name: Verify the release body is the CHANGELOG notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          BODY="$(gh release view "$TAG" --json body --jq .body)"
+          if [ -z "$BODY" ] || printf '%s' "$BODY" | grep -q '^Merge pull request '; then
+            echo "::error::release $TAG has an empty or commit-title body: $BODY"
+            exit 1
+          fi
+          if ! printf '%s' "$BODY" | grep -qF "$VERSION"; then
+            echo "::error::release $TAG body does not mention version $VERSION"
+            exit 1
+          fi
+          echo "verified: $TAG body is the CHANGELOG release notes (${#BODY} chars)"

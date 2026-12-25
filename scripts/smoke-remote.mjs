@@ -176,7 +176,7 @@ try {
   upstream = await ManagedWebUpstream.start({
     dshBin,
     profile,
-    startupTimeoutMs: 45_000,
+    startupTimeoutMs: Number(process.env.DSH_SMOKE_TIMEOUT_MS) || 60_000,
     shutdownGraceMs: 4_000,
   })
   childPid = upstream.pid

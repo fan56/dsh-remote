@@ -37,12 +37,26 @@ Used when the corresponding config key is omitted:
 
 ## `/remote` Slash Command
 
-- `/remote status` — print state, mode, URL, and connected device count
+- `/remote status` — print state, mode, URL, TLS status, and connected device count
 - `/remote on` / `/remote off` — start or stop the LAN listener
 - `/remote rotate` — rotate the access token and kick all devices
 - `/remote kick [id|all]` — disconnect one or all devices
 - `/remote qr` — display the login URL and Unicode QR code
 
-## State File
+## State & TLS Files
 
-`cookieSecret` and `accessToken` are persisted atomically with mode `0600` at `$DSH_HOME/dsh-remote-state.json`. Upstream `launchToken` values are never persisted.
+- `$DSH_HOME/dsh-remote-state.json` (mode `0600`, atomic write): stores `cookieSecret` and `accessToken`. Upstream `launchToken` values are never persisted.
+- `$DSH_HOME/dsh-remote-tls/`: created when `tlsMode` is `self-signed`; holds the persistent local Root CA (`ca-cert.pem`, `ca-key.pem`) and dynamically signed server leaf cert/key (keys are `0600`).
+
+## Uninstall
+
+```bash
+dsh plugin --profile <profile> remove @aiwayds/dsh-remote
+```
+
+For Desktop App, remove `@aiwayds/dsh-remote` from the **Plugins** page. Removal does not delete local runtime files left in `$DSH_HOME`:
+
+1. `$DSH_HOME/dsh-remote-state.json` (cookie secret & access token)
+2. `$DSH_HOME/dsh-remote-tls/` (generated local Root CA & leaf certs, if `self-signed` was used)
+
+Remove those files manually if you no longer need them, and remove any trusted local Root CA certificate from client devices.

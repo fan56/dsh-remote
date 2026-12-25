@@ -1,41 +1,66 @@
-# @aiwayds/dsh-remote
+<div align="center">
+  <img src="icon.svg" width="72" height="72" alt="dsh-remote icon">
 
-English | [中文](README.zh.md)
+  # dsh-remote
 
-Expose the **authentic official DeepSeek Harness `web` profile UI** over your local network via an authenticating HTTP/1.1 + SSE + WebSocket reverse proxy, with token and QR sign-in designed for Chrome and other modern browsers.
+  **Expose the authentic official [dsh](https://github.com/deepseek-ai/deepseek-harness) `web` UI over your local network with HTTPS, token, and QR sign-in.**
 
-## Features
+  [![npm version](https://img.shields.io/npm/v/@aiwayds/dsh-remote.svg?label=npm)](https://www.npmjs.com/package/@aiwayds/dsh-remote)
+  [![CI](https://github.com/fan56/dsh-remote/actions/workflows/ci.yml/badge.svg)](https://github.com/fan56/dsh-remote/actions/workflows/ci.yml)
+  [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/fan56/dsh-remote/blob/main/LICENSE)
+  [![requires dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--rc.1-2A7BFF.svg)](https://github.com/deepseek-ai/deepseek-harness)
 
-- **Authentic Official Web UI**: Proxies the real DSH `web` frontend, `/plugins/*`, `/api/*`, SSE (`/client-hmr`), and WebSocket (`/api/remote.mux`) traffic verbatim — zero reimplemented chat UI.
-- **Automatic Dual-Mode Upstream**:
-  - **`in-process`** (inside `dsh --profile web`): attaches to the live `webServer` using an official `AuthenticationProvider` verified by an ephemeral in-memory HMAC header (`x-dsh-remote-proxy-auth`).
-  - **`managed-web`** (inside `desktop`, `opentui`, `tui`): spawns a loopback `dsh --profile web --no-open --host 127.0.0.1 --port 0` child guarded by `DSH_REMOTE_UPSTREAM_CHILD=1`, caching one real upstream cookie jar per LAN device in memory.
-- **LAN Auth & Device Control**:
-  - 256-bit random access token (`/?remote_token=...` or pasted into `/_remote_auth/login`).
-  - Single-use 120s QR login tickets (`/_remote_auth/qr#<ticket>` exchanged via POST `/_remote_auth/redeem`).
-  - HMAC-signed `HttpOnly; SameSite=Lax; Path=/` cookie (`dsh_remote_session`).
-  - Outer CSRF/Origin fence, upstream `Set-Cookie` stripping, client `Cookie` stripping, loopback `Location` rewriting.
-  - Connected device list with instant kick (destroys active HTTP/SSE/WS sockets immediately) and token rotation.
+  [English](README.md) | [简体中文](README.zh.md)
+</div>
+
+<div align="center">
+  <h3>Found it useful? <a href="https://github.com/fan56/dsh-remote/stargazers">Give it a Star on GitHub</a><br>Follow the author on <a href="https://xhslink.cn/o/Qf1iWPJZiM">Xiaohongshu</a></h3>
+</div>
+
+## Highlights
+
+- **Authentic official web UI.** Reverse-proxies the real DSH `web` frontend, plugins, SSE (`/client-hmr`), and WebSocket (`/api/remote.mux`) traffic verbatim — zero reimplemented chat UI.
+- **Automatic dual-mode upstream.** Uses `in-process` inside `dsh --profile web` (zero extra process), and automatically spawns a guarded loopback `dsh --profile web` child inside `desktop`, `opentui`, and `tui`.
+- **Token and QR sign-in.** 256-bit access token, 120s single-use QR tickets (URL fragment redeemed via POST), and HMAC-signed `HttpOnly; SameSite=Lax` cookies (`Secure` when HTTPS is on).
+- **Native LAN HTTPS.** `off` (default), `self-signed` (local Root CA + dynamic IP SAN certificates with `/_remote_auth/ca.crt` download), or `custom` (your own PEM cert/key, fail-closed).
+- **Device control.** Native **Remote** settings panel and `/remote` slash command to inspect online devices, kick any device immediately (drops active HTTP/SSE/WS sockets), and rotate tokens.
 
 ## Install
 
+Requires **dsh >= 0.3.0-rc.1** and **Node.js >= 24.22.3**.
+
+**Web / OpenTUI / TUI**
+
 ```bash
-# For web / opentui / tui profiles
-dsh plugin --profile web add /Users/qingguee/repo/dsh-remote
+dsh plugin --profile web add @aiwayds/dsh-remote
 ```
 
-**Desktop App** (DSH CLI reserves the `desktop` profile for Electron):
-- Install `/Users/qingguee/repo/dsh-remote` from the Desktop App's **Plugins** page, or
-- Run `pnpm add file:/Users/qingguee/repo/dsh-remote` inside `~/.dsh/profiles/desktop` and append `"@aiwayds/dsh-remote"` to `dsh.profile.bundles` in `package.json`.
+**Desktop App**
 
-Restart the host profile after installation. Open the **Remote** panel or run `/remote status` to view the access URL and QR code.
+DSH reserves the `desktop` profile for the Electron app: open the **Plugins** page in DeepSeek Harness Desktop and install `@aiwayds/dsh-remote` (or add it under `~/.dsh/profiles/desktop` and append `"@aiwayds/dsh-remote"` to `dsh.profile.bundles`).
 
-## Security & HTTPS
+Restart the host profile after installing.
 
-- Supports three LAN TLS modes (`tlsMode`):
-  - **`off` (default)**: plain HTTP for trusted home/office LANs.
-  - **`self-signed`**: uses `openssl` to maintain a persistent local Root CA under `$DSH_HOME/dsh-remote-tls/` and dynamically sign SAN server certificates covering your active LAN IPs (auto-resigned when IPs change). Serve `/_remote_auth/ca.crt` to install & trust once on client devices for a permanent padlock, secure-context APIs, and `wss://`, with `Secure` cookies enabled automatically.
-  - **`custom`**: load your own PEM certificate chain (`tlsCert`) and unencrypted key (`tlsKey`). Fails closed on mismatch — never falls back to HTTP.
-- Avoid exposing plain HTTP on untrusted public Wi-Fi; prefer HTTPS (`self-signed` / `custom`) or Tailscale.
-- In `managed-web` mode, the loopback child shares session storage with the parent Desktop/TUI host. DSH enforces a single active writer per session — avoid sending messages to the same session from both windows at the same time.
-- Full config schema, env overrides, and slash commands are documented in [docs/configuration.md](docs/configuration.md).
+## Turn it on
+
+| Scenario | What to do |
+| --- | --- |
+| Scan from phone | Open the **Remote** panel (or run `/remote qr`) and scan the one-time QR code with Chrome |
+| Open from another laptop | Copy the token login URL from the **Remote** panel or run `/remote status` |
+| Enable LAN HTTPS | Set `tlsMode` to `self-signed` in the **Remote** panel, download `/_remote_auth/ca.crt`, and trust it once on client devices |
+| Manage devices & tokens | Use the **Remote** panel or `/remote kick [id\|all]`, `/remote rotate`, `/remote off`, `/remote on` |
+
+## More details
+
+- **Config keys, env overrides, slash commands, state/TLS files, and uninstall** — [English](docs/configuration.md) · [简体中文](docs/configuration.zh.md)
+- **Release history** — [CHANGELOG.md](CHANGELOG.md)
+- **Network safety** — Avoid exposing plain HTTP on untrusted public Wi-Fi; prefer `tlsMode: self-signed` / `custom` or Tailscale.
+- **Session locking (`managed-web`)** — The loopback child shares `~/.dsh` session storage with the parent Desktop/TUI host. Avoid sending messages to the same session from both windows at the same time.
+
+<div align="center">
+  <h3>Found it useful? <a href="https://github.com/fan56/dsh-remote/stargazers">Give it a Star on GitHub</a><br>Follow the author on <a href="https://xhslink.cn/o/Qf1iWPJZiM">Xiaohongshu</a></h3>
+</div>
+
+---
+
+*License: Apache-2.0. Author: fan56.*

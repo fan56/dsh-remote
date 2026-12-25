@@ -1,8 +1,7 @@
 {
   "name": "@aiwayds/dsh-remote",
   "version": "0.1.0",
-  "private": true,
-  "description": "dsh plugin: expose the authentic official web profile UI over your local network via an authenticating HTTP/WS reverse proxy (dual-mode: in-process for web, managed-web for desktop/opentui/tui)",
+  "description": "Expose the authentic official dsh web UI over your local network with HTTPS, token, and QR sign-in.",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -23,6 +22,9 @@
     "url": "git+https://github.com/fan56/dsh-remote.git"
   },
   "homepage": "https://github.com/fan56/dsh-remote",
+  "bugs": {
+    "url": "https://github.com/fan56/dsh-remote/issues"
+  },
   "engines": {
     "node": "^24.22.3 || >=26.13.1"
   },
@@ -45,7 +47,8 @@
     "precheck": "node scripts/link-dsh-closure.mjs",
     "pretest": "npm run build",
     "test": "node --test test/*.test.mjs",
-    "smoke": "node scripts/smoke-remote.mjs",
+    "smoke": "node scripts/smoke-boot.mjs",
+    "smoke:proxy": "node scripts/smoke-remote.mjs",
     "prepare": "node scripts/link-dsh-closure.mjs"
   },
   "dependencies": {
