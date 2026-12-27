@@ -86,3 +86,59 @@ test('validateConfigWrite separates volatile vs identity keys', () => {
   assert.match(validateConfigWrite('dshBin', '') ?? '', /dshBin/)
   assert.match(validateConfigWrite('nope', 'v') ?? '', /unknown/)
 })
+
+test('39. resolveConfig tailscale defaults and env overrides', () => {
+  const defaults = resolveConfig(undefined, {})
+  assert.equal(defaults.tailscale, false)
+  assert.equal(defaults.tailscaleHost, '')
+
+  const env = {
+    DSH_REMOTE_TAILSCALE: 'on',
+    DSH_REMOTE_TAILSCALE_HOST: 'Machine1.tailabcd.ts.net.',
+  }
+  const fromEnv = resolveConfig({}, env)
+  assert.equal(fromEnv.tailscale, true)
+  assert.equal(fromEnv.tailscaleHost, 'Machine1.tailabcd.ts.net.')
+
+  const configWins = resolveConfig({ tailscale: false, tailscaleHost: 'Box2.tailabcd.ts.net' }, env)
+  assert.equal(configWins.tailscale, false)
+  assert.equal(configWins.tailscaleHost, 'Box2.tailabcd.ts.net')
+})
+
+test('40. resolveConfig keeps illegal tailscaleHost strings and rejects non-boolean tailscale', () => {
+  assert.equal(
+    resolveConfig({ tailscale: true, tailscaleHost: '  Machine1.tailabcd.ts.net  ' }, {}).tailscaleHost,
+    'Machine1.tailabcd.ts.net',
+  )
+  assert.equal(
+    resolveConfig({ tailscale: true, tailscaleHost: 'https://Machine1.tailabcd.ts.net' }, {}).tailscaleHost,
+    'https://Machine1.tailabcd.ts.net',
+  )
+  assert.equal(
+    resolveConfig({ tailscale: true, tailscaleHost: 'bad host name' }, {}).tailscaleHost,
+    'bad host name',
+  )
+  assert.throws(() => resolveConfig({ tailscale: 'yes' }, {}), /tailscale must be a boolean/)
+})
+
+test('41. liveConfig initializes when tailscale is disabled with an invalid tailscaleHost', () => {
+  const stringHost = {
+    tailscale: { get: () => false },
+    tailscaleHost: { get: () => 'https://bad host' },
+  }
+  assert.doesNotThrow(() => liveConfig(stringHost, {}))
+  assert.equal(liveConfig(stringHost, {}).view.tailscaleHost, 'https://bad host')
+
+  const nonStringHost = {
+    tailscale: { get: () => false },
+    tailscaleHost: { get: () => 42 },
+  }
+  assert.doesNotThrow(() => liveConfig(nonStringHost, {}))
+  assert.equal(liveConfig(nonStringHost, {}).view.tailscaleHost, '')
+  assert.doesNotThrow(() => resolveConfig({ tailscale: false, tailscaleHost: 42 }, {}))
+})
+
+test('42. validateConfigWrite rejects tailscale keys as volatile', () => {
+  assert.match(validateConfigWrite('tailscale', true) ?? '', /volatile/)
+  assert.match(validateConfigWrite('tailscaleHost', 'Machine1.tailabcd.ts.net') ?? '', /volatile/)
+})

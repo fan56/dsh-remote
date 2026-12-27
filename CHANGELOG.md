@@ -3,6 +3,19 @@
 All notable changes to dsh-remote are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- **Tailscale MagicDNS mode.**
+  - Two config keys: `tailscale` (boolean, default `false`, env `DSH_REMOTE_TAILSCALE`) and `tailscaleHost` (string, default `""`, env `DSH_REMOTE_TAILSCALE_HOST`). Changing either restarts the listener and disconnects signed-in devices.
+  - Auto-detection via local `tailscale status --json --peers=false` at startup/restart (2s total budget, platform CLI lookup order, last-known-good fallback), plus verification of manually entered hostnames against the detected name or system resolution to Tailscale/local addresses.
+  - Every start or restart re-detects Tailscale status; the in-process result is only used for panel display and as a last-known-good fallback when detection fails.
+  - New `/remote status` fields: `tailscale`, `tailscaleMode`, `tailscalePlan`, `advertisedReachable`, `unreachableReason`, `ipv6Uncovered`, `lanOrigin`.
+  - **Remote** panel controls and notices: Tailscale toggle, manual `tailscaleHost` input, unreachable address notice, and LAN/tailnet/local-VPN exposure warning.
+
+### Changed
+- In Tailscale mode, `/remote status` reports an unreachable advertised address with its reason and lists other available addresses, and `/remote qr` returns an error pointing at available addresses (or suggesting `/remote restart`) when the advertised address is unreachable.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

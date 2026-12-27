@@ -11,6 +11,7 @@ Expose the authentic official DeepSeek Harness `web` UI over your local network 
 - **Token and QR sign-in.** 256-bit access token, 120s single-use QR tickets, and HMAC-signed `HttpOnly; SameSite=Lax` cookies (`Secure` when HTTPS is active).
 - **Native LAN HTTPS.** Supports `off`, `self-signed` (local Root CA + dynamic IP SAN certs with `/_remote_auth/ca.crt` download), and `custom` (PEM cert/key pair).
 - **Device control.** Live toggle, NIC/port selection, QR generation, instant device kick, and token rotation from the **Remote** panel or `/remote`.
+- **Tailscale MagicDNS access.** Optional Tailscale mode advertises this machine's MagicDNS hostname (`https://machine1.tailabcd.ts.net:<port>/`) so phones in the tailnet or on cellular data can scan and connect.
 
 ## Dual Mode
 
@@ -34,6 +35,7 @@ For Desktop App, install `@aiwayds/dsh-remote` from the **Plugins** page. Restar
 | Scenario | What to do |
 | --- | --- |
 | Scan from phone | Open the **Remote** panel (or `/remote qr`) and scan with Chrome |
+| Scan over Tailscale | Turn on `tailscale` in the **Remote** panel and scan the QR code from a phone in the tailnet |
 | Open from laptop | Copy the token login URL from **Remote** or run `/remote status` |
 | Enable LAN HTTPS | Set `tlsMode` to `self-signed` and trust `/_remote_auth/ca.crt` once |
 | Kick or rotate | Use the **Remote** panel or `/remote kick [id\|all]`, `/remote rotate` |

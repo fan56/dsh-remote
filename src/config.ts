@@ -50,6 +50,10 @@ export interface Config {
   upstreamProfile?: string
   /** Executable path/name for `dsh` in `managed-web` mode (default `'dsh'`). */
   dshBin?: string
+  /** Enable Tailscale MagicDNS host mode (default `false`). */
+  tailscale?: boolean
+  /** Tailscale hostname override; empty string auto-detects (default `''`). */
+  tailscaleHost?: string
 }
 
 /** Fully resolved, immutable runtime configuration. */
@@ -67,6 +71,8 @@ export interface ResolvedConfig {
   readonly upstreamMode: UpstreamMode
   readonly upstreamProfile: string
   readonly dshBin: string
+  readonly tailscale: boolean
+  readonly tailscaleHost: string
 }
 
 /** Schemastery runtime schema. Volatile keys update live without restart. */
@@ -84,6 +90,8 @@ export const Config = z.object({
   upstreamMode: z.union([z.const('auto'), z.const('in-process'), z.const('managed-web')]).default('auto'),
   upstreamProfile: z.string().min(1).default('web'),
   dshBin: z.string().min(1).default('dsh'),
+  tailscale: z.boolean().default(false).volatile(),
+  tailscaleHost: z.string().default('').volatile(),
 }) as unknown as z<Config>
 
 /** Volatile keys projected by the host ConfigForm (live writes, not config/write). */
@@ -96,6 +104,8 @@ export const VOLATILE_KEYS: readonly string[] = [
   'printStartupQr',
   'navbarEntry',
   'tlsMode',
+  'tailscale',
+  'tailscaleHost',
 ]
 
 /** Identity / lifecycle keys editable via `/api/dsh-remote/config/write`. */
@@ -121,6 +131,8 @@ const ALL_CONFIG_KEYS: readonly (keyof ResolvedConfig)[] = [
   'upstreamMode',
   'upstreamProfile',
   'dshBin',
+  'tailscale',
+  'tailscaleHost',
 ]
 
 const CONFIG_KEY_SET: ReadonlySet<string> = new Set(ALL_CONFIG_KEYS)
@@ -311,6 +323,21 @@ export function resolveConfig(config: Config | undefined, env: NodeJS.ProcessEnv
   }
   const dshBin = dshBinRaw.trim()
 
+  const tailscale = config?.tailscale ?? envBoolean(env, 'DSH_REMOTE_TAILSCALE') ?? false
+  if (typeof tailscale !== 'boolean') {
+    throw new Error('dsh-remote: tailscale must be a boolean')
+  }
+
+  const tailscaleHostRaw = config?.tailscaleHost ?? envString(env, 'DSH_REMOTE_TAILSCALE_HOST') ?? ''
+  let tailscaleHost: string
+  if (typeof tailscaleHostRaw === 'string') {
+    tailscaleHost = tailscaleHostRaw.trim()
+  } else if (tailscale) {
+    throw new Error('dsh-remote: tailscaleHost must be a string')
+  } else {
+    tailscaleHost = ''
+  }
+
   return Object.freeze({
     enabled,
     host,
@@ -325,5 +352,7 @@ export function resolveConfig(config: Config | undefined, env: NodeJS.ProcessEnv
     upstreamMode,
     upstreamProfile,
     dshBin,
+    tailscale,
+    tailscaleHost,
   })
 }

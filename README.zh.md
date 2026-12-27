@@ -23,6 +23,7 @@
 - **令牌与扫码登录**：256 位随机访问令牌、120 秒一次性扫码票据（URL fragment 通过 POST 兑换），签发 `HttpOnly; SameSite=Lax` 的 HMAC 会话 Cookie（HTTPS 下自动附带 `Secure`）。
 - **原生局域网 HTTPS**：支持 `off`（默认）、`self-signed`（本地 Root CA 动态签发 IP SAN 证书，提供 `/_remote_auth/ca.crt` 一次信任）与 `custom`（自有 PEM 证书与私钥，失败不回退 HTTP）。
 - **设备管理**：内置 **远程访问** 设置面板与 `/remote` 斜杠命令，支持查看在线设备、实时踢下线（立即断开 HTTP/SSE/WS 连接）与一键轮换令牌。
+- **Tailscale MagicDNS 访问**：可选的 Tailscale 模式会改用本机 MagicDNS 域名（`https://machine1.tailabcd.ts.net:<端口>/`）生成二维码和登录链接，手机在 tailnet 里或使用流量都能扫码直达。
 
 ## 安装
 
@@ -45,9 +46,14 @@ DSH 将 `desktop` profile 留给 Electron 应用独占管理：在 DeepSeek Harn
 | 场景 | 做什么 |
 | --- | --- |
 | 手机扫码 | 打开 **远程访问** 面板（或运行 `/remote qr`），用 Chrome 扫码登录 |
+| 通过 Tailscale 扫码 | 在 **远程访问** 面板打开 `tailscale`（或设置 `DSH_REMOTE_TAILSCALE=1`），用 tailnet 里的手机扫码 |
 | 另一台电脑打开 | 在 **远程访问** 面板复制登录链接，或运行 `/remote status` |
 | 开启局域网 HTTPS | 在面板将 `tlsMode` 设为 `self-signed`，下载 `/_remote_auth/ca.crt` 并在客户端系统信任一次 |
 | 设备与开关管理 | 在面板操作，或使用 `/remote kick [id\|all]`、`/remote rotate`、`/remote off`、`/remote on` |
+
+## Tailscale MagicDNS
+
+在 **远程访问** 面板打开 `tailscale`，即可用 tailnet 的 MagicDNS 域名生成二维码和登录链接，支持自动检测，也可手填 `tailscaleHost`。暴露面、故障排查和证书说明见[配置参考](docs/configuration.zh.md)。
 
 ## 更多细节
 

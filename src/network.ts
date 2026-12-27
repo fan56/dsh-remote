@@ -186,3 +186,74 @@ export function resolveBindTarget(
     warning: `Host "${setting}" did not match an IP literal or active interface; using ${fallback?.address ?? '127.0.0.1'}`,
   }
 }
+
+function isIpv6Family(family: string | number): boolean {
+  return family === 'IPv6' || family === 6
+}
+
+function stripIpv6Zone(address: string): string {
+  const zoneAt = address.indexOf('%')
+  return zoneAt === -1 ? address : address.slice(0, zoneAt)
+}
+
+function normalizeIpLiteral(value: string): string {
+  let normalized = value.trim()
+  if (normalized.startsWith('[') && normalized.endsWith(']')) {
+    normalized = normalized.slice(1, -1)
+  }
+  normalized = stripIpv6Zone(normalized)
+  return normalized.toLowerCase()
+}
+
+/** 列出本机所有非 internal 网卡的 IPv4 和 IPv6 地址，IPv6 去掉 %zone，按出现顺序去重 */
+export function listLocalAddresses(raw: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
+  const results: string[] = []
+  const seen = new Set<string>()
+  for (const entries of Object.values(raw)) {
+    if (entries === undefined) continue
+    for (const info of entries) {
+      if (info.internal) continue
+      const address = isIpv6Family(info.family) ? stripIpv6Zone(info.address) : info.address
+      if (seen.has(address)) continue
+      seen.add(address)
+      results.push(address)
+    }
+  }
+  return results
+}
+
+/** boundHost 是实际监听地址：'::'、'0.0.0.0' 或具体 IP；address 是 IPv4 或 IPv6 字面量，可带方括号和 %zone */
+export function isCoveredByBind(boundHost: string, address: string): boolean {
+  try {
+    const host = normalizeIpLiteral(boundHost)
+    const addr = normalizeIpLiteral(address)
+    const addrFamily = isIP(addr)
+    if (addrFamily === 0) return false
+    if (host === '::') return true
+    if (host === '0.0.0.0') return addrFamily === 4
+    if (isIP(host) === 0) return false
+    return host === addr
+  } catch {
+    return false
+  }
+}
+
+/** 本机任一非 internal 网卡上有 2000::/3 的 IPv6 地址时为 true */
+export function hasGlobalIpv6(raw: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): boolean {
+  try {
+    for (const entries of Object.values(raw)) {
+      if (entries === undefined) continue
+      for (const info of entries) {
+        if (info.internal || !isIpv6Family(info.family)) continue
+        const address = stripIpv6Zone(info.address)
+        const firstHextet = address.split(':')[0] ?? ''
+        if (!/^[0-9a-fA-F]{1,4}$/.test(firstHextet)) continue
+        const value = Number.parseInt(firstHextet, 16)
+        if (value >= 0x2000 && value <= 0x3fff) return true
+      }
+    }
+    return false
+  } catch {
+    return false
+  }
+}

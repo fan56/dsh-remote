@@ -24,6 +24,8 @@
     'printStartupQr',
     'navbarEntry',
     'tlsMode',
+    'tailscale',
+    'tailscaleHost',
   ]
   var IDENTITY_KEYS = [
     'upstreamMode',
@@ -71,6 +73,8 @@
     cardVolatile: '运行参数（修改即生效）',
     cardIdentity: '上游与启动模式（保存后重启生效）',
     accessUrlLabel: '局域网地址',
+    accessUrlTsLabel: '访问地址（Tailscale）',
+    lanUrlLabel: '局域网地址',
     tokenUrlLabel: '带令牌登录链接',
     candidateLabel: '其他可用地址',
     copyUrl: '复制地址',
@@ -150,6 +154,41 @@
     caCertCopy: '复制 CA 链接',
     caCertDownload: '下载 ca.crt',
     caCertHint: '首次用 Chrome 打开 HTTPS 可点「高级 → 继续前往」；若想永久绿锁并稳定启用 wss:// 与安全上下文 API，下载并信任一次 ca.crt 即可。',
+    tailscale: 'Tailscale 模式',
+    explain_tailscale: '开启后服务监听本机所有 IPv4 网卡，二维码和登录链接改用本机的 Tailscale 域名。修改会重启监听并断开已登录设备。',
+    tailscaleHost: 'Tailscale 域名',
+    explain_tailscaleHost: '留空则自动检测。手填时只填主机名，不带 https://、端口或路径。启用前会核验它指向本机，核验不过就不使用。',
+    tailscaleHostAuto: '自动检测',
+    hostIgnoredByTailscale: 'Tailscale 模式下固定监听全部网卡，此项不生效',
+    tsExposureIpv4: '已监听本机所有 IPv4 地址。局域网、整个 tailnet 都能访问本端口；如果本机有公网 IPv4 地址，公网也能访问。tailnet 里不只有你的设备，还有共享节点和同组织成员。Tailscale 访问控制列表只管 tailnet 流量，其余访问请用路由器或主机防火墙限制。',
+    tsExposureDual: '已监听本机所有 IPv4 和 IPv6 地址，包括公网 IPv6（如有）。局域网和整个 tailnet 都能访问本端口。Tailscale 访问控制列表只管 tailnet 流量，其余访问请用路由器或主机防火墙限制。',
+    tsTlsOffWarning: 'tlsMode 为 off：所有可达地址上都是明文 HTTP，登录令牌未加密。',
+    tsIpv6Uncovered: '未监听 IPv6。设备用 {name} 连不上时，请改用 Tailscale IPv4 地址 {ipv4}。',
+    tsUnverified: '手填的域名无法确认指向本机，未启用。检测到 {detected}，实际使用 {active}。',
+    tsInvalidHost: '手填的域名格式无效，已忽略：{issue}',
+    tsMismatch: '检测到 {detected}，实际使用 {active}（手填，已核验）',
+    tsStale: '本次检测失败，用的是上一次检测到的名字。运行 /remote restart 重新检测。',
+    tsUnreachable: '当前对外地址 {host} 不可达（{reason}）。二维码和登录链接暂不可用，请改用下面的地址。服务不会自动重启。',
+    tsNoCandidates: '没有可用的其他地址。运行 /remote restart 重新检测。',
+    tsFallback: 'Tailscale 地址不可用，已退回局域网地址：{reason}',
+    tsActiveName: 'Tailscale：{name}（{source}）',
+    tsSourceDetected: '自动检测',
+    tsSourceManual: '手填',
+    tsUnknown: '无',
+    tsHostInvalid: '只接受主机名：字母、数字、连字符和点，不带 https://、端口或路径',
+    'tsReason_cli-not-found': '未找到 Tailscale 命令行',
+    'tsReason_cli-unsupported': 'Tailscale 版本过旧或输出无法识别，请升级或手填域名',
+    'tsReason_permission-denied': '没有权限执行 Tailscale 命令，Linux 可执行 sudo tailscale set --operator=$USER',
+    'tsReason_timeout': '检测超时',
+    'tsReason_not-running': 'Tailscale 未运行或未登录',
+    'tsReason_magicdns-off': 'tailnet 未开启 MagicDNS，需管理员开启',
+    'tsReason_dnsname-missing': 'Tailscale 没有返回域名',
+    'tsReason_dnsname-invalid': 'Tailscale 返回的域名无效',
+    'tsReason_suffix-mismatch': '返回的域名与 tailnet 后缀不一致',
+    'tsReason_no-ipv4': '没有拿到 Tailscale IPv4 地址',
+    'tsReason_address-gone': '本机网卡上已没有 Tailscale 地址，Tailscale 可能已停止',
+    'tsReason_bind-mismatch': '地址没有被当前监听覆盖',
+    'tsReason_ipv6-uncovered': '对外地址只有 IPv6，而服务只监听 IPv4',
   }
 
   var en = {
@@ -190,6 +229,8 @@
     cardVolatile: 'Runtime Settings (saved immediately)',
     cardIdentity: 'Upstream Settings (save & restart)',
     accessUrlLabel: 'LAN URL',
+    accessUrlTsLabel: 'Access address (Tailscale)',
+    lanUrlLabel: 'LAN address',
     tokenUrlLabel: 'Token login link',
     candidateLabel: 'Other reachable URLs',
     copyUrl: 'Copy URL',
@@ -269,6 +310,41 @@
     caCertCopy: 'Copy CA URL',
     caCertDownload: 'Download ca.crt',
     caCertHint: 'In Chrome you can bypass the first-visit warning, or install & trust ca.crt once for a permanent padlock and wss://.',
+    tailscale: 'Tailscale mode',
+    explain_tailscale: 'Listen on every IPv4 address of this machine and use its Tailscale MagicDNS name in QR codes and login links. Changing this restarts the listener and disconnects devices.',
+    tailscaleHost: 'Tailscale hostname',
+    explain_tailscaleHost: 'Leave empty to auto-detect. Enter a bare hostname without https://, port, or path. It is verified to point at this machine before use; otherwise it is ignored.',
+    tailscaleHostAuto: 'Auto-detect',
+    hostIgnoredByTailscale: 'Ignored in Tailscale mode: the listener is bound to all interfaces',
+    tsExposureIpv4: 'Listening on every IPv4 address. Your LAN and your whole tailnet can reach this port, including shared nodes and org members; public IPv4 is reachable too if this machine has one. Tailscale ACLs only cover tailnet traffic; limit other access with a router or host firewall.',
+    tsExposureDual: 'Listening on every IPv4 and IPv6 address, including global IPv6 if any. Both your LAN and your whole tailnet can reach this port. Tailscale ACLs only cover tailnet traffic; limit other access with a router or host firewall.',
+    tsTlsOffWarning: 'tlsMode is off: traffic is plain HTTP on every reachable address, and the login token is unencrypted.',
+    tsIpv6Uncovered: 'IPv6 is not listened on. If a device cannot connect via {name}, use the Tailscale IPv4 address {ipv4}.',
+    tsUnverified: 'The manual hostname could not be verified to point at this machine and was not used. Detected {detected}, using {active}.',
+    tsInvalidHost: 'The manual hostname is invalid and was ignored: {issue}',
+    tsMismatch: 'Detected {detected}, using {active} (manual, verified)',
+    tsStale: 'Detection failed this time; using the previously detected name. Run /remote restart to re-detect.',
+    tsUnreachable: 'The advertised address {host} is unreachable ({reason}). QR codes and the login link are unavailable; use an address below. The service does not restart automatically.',
+    tsNoCandidates: 'No alternative address is available. Run /remote restart to re-detect.',
+    tsFallback: 'Tailscale address unavailable, using the LAN address: {reason}',
+    tsActiveName: 'Tailscale: {name} ({source})',
+    tsSourceDetected: 'auto-detected',
+    tsSourceManual: 'manual',
+    tsUnknown: 'none',
+    tsHostInvalid: 'Enter a bare hostname: letters, digits, hyphens, and dots only — no https://, port, or path',
+    'tsReason_cli-not-found': 'Tailscale CLI not found',
+    'tsReason_cli-unsupported': 'Tailscale is too old or its output is unrecognized; upgrade or enter the hostname manually',
+    'tsReason_permission-denied': 'No permission to run the Tailscale CLI; on Linux run sudo tailscale set --operator=$USER',
+    'tsReason_timeout': 'Detection timed out',
+    'tsReason_not-running': 'Tailscale is not running or not logged in',
+    'tsReason_magicdns-off': 'MagicDNS is disabled in the tailnet; an admin must enable it',
+    'tsReason_dnsname-missing': 'Tailscale returned no hostname',
+    'tsReason_dnsname-invalid': 'The hostname returned by Tailscale is invalid',
+    'tsReason_suffix-mismatch': 'The returned hostname does not match the tailnet suffix',
+    'tsReason_no-ipv4': 'No Tailscale IPv4 address was returned',
+    'tsReason_address-gone': 'The Tailscale address is no longer on this machine; Tailscale may have stopped',
+    'tsReason_bind-mismatch': 'The address is not covered by the current listener',
+    'tsReason_ipv6-uncovered': 'The advertised address is IPv6-only while the service listens on IPv4',
   }
 
   var CSS = [
@@ -377,6 +453,32 @@
     } catch {
       return url
     }
+  }
+
+  function normalizeTailscaleHost(raw) {
+    var v = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase()
+    if (v.charAt(v.length - 1) === '.') v = v.slice(0, -1)
+    return v
+  }
+
+  function isIpv4Literal(host) {
+    var parts = host.split('.')
+    if (parts.length !== 4) return false
+    return parts.every(function (part) {
+      return /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255
+    })
+  }
+
+  function isValidTailscaleHost(host) {
+    if (typeof host !== 'string' || host.length === 0) return false
+    if (host.charAt(host.length - 1) === '.') host = host.slice(0, -1)
+    if (host.length === 0 || host.length > 253) return false
+    if (!/^[a-z0-9.-]+$/.test(host)) return false
+    if (isIpv4Literal(host)) return false
+    var labels = host.split('.')
+    return labels.every(function (label) {
+      return label.length >= 1 && label.length <= 63 && /^[a-z0-9]/.test(label) && /[a-z0-9]$/.test(label)
+    })
   }
 
   function formatTime(ts) {
@@ -509,6 +611,10 @@
         var notice = noticeState[0]
         var setNotice = noticeState[1]
 
+        var qrErrorState = useState('')
+        var qrError = qrErrorState[0]
+        var setQrError = qrErrorState[1]
+
         var confirmState = useState(null)
         var confirmTarget = confirmState[0]
         var setConfirmTarget = confirmState[1]
@@ -524,6 +630,10 @@
         var idDraftState = useState({})
         var idDraft = idDraftState[0]
         var setIdDraft = idDraftState[1]
+
+        var tsHostInvalidState = useState(false)
+        var tsHostInvalid = tsHostInvalidState[0]
+        var setTsHostInvalid = tsHostInvalidState[1]
 
         var mountedRef = useRef(true)
         var loadSeqRef = useRef(0)
@@ -595,6 +705,7 @@
             return rpc(endpoint, payload || {})
           }).then(function (data) {
             if (!mountedRef.current) return
+            if (endpoint === 'qr-ticket') setQrError('')
             if (data && typeof data === 'object') {
               if (data.status) setStatus(data.status)
               else if (data.state) setStatus(data)
@@ -603,6 +714,13 @@
             setConfirmTarget(null)
           }).catch(function (err) {
             if (!mountedRef.current) return
+            var code = err && err.code
+            if (endpoint === 'qr-ticket' && payload && payload.action === 'create'
+              && status && status.tailscaleMode === true
+              && (code === 'address_unreachable' || code === 'not_running')) {
+              setQrError(messageOf(err) || 'error')
+              return
+            }
             setLoadError(messageOf(err) || 'error')
           }).then(function () {
             if (mountedRef.current) setBusy(false)
@@ -688,6 +806,69 @@
         var origin = status && status.origin
         var protocol = (status && status.protocol) || ((status && status.tlsMode && status.tlsMode !== 'off') ? 'https:' : 'http:')
         var caCertUrl = status && status.caCertUrl
+        var tsPlan = status && status.tailscalePlan
+        var tsModeOn = status && status.tailscaleMode !== undefined
+          ? status.tailscaleMode === true
+          : !!(tsPlan && tsPlan.kind !== 'legacy')
+        var tsFacts = (status && status.tailscalePlan && status.tailscalePlan.facts)
+          || (status && status.tailscale && status.tailscale.facts)
+          || {}
+        var lanOrigin = status && status.lanOrigin
+        var currentTlsMode = formVal.tlsMode || (status && status.tlsMode) || 'off'
+        var tsUnreachable = tsModeOn && status.advertisedReachable === false
+
+        var tsStatusNotices = []
+        if (tsModeOn && tsPlan) {
+          if (tsPlan.kind === 'tailscale') {
+            tsStatusNotices.push(h('div', { key: 'ts-active', className: 'rm-notice', role: 'status' },
+              fmt(tr('tsActiveName'), {
+                name: tsPlan.tailscaleName || tr('tsUnknown'),
+                source: tsPlan.nameSource === 'manual' ? tr('tsSourceManual') : tr('tsSourceDetected'),
+              })))
+            if (tsPlan.stale === true) {
+              tsStatusNotices.push(h('div', { key: 'ts-stale', className: 'rm-notice rm-notice-warn', role: 'alert' }, tr('tsStale')))
+            }
+            if (status.ipv6Uncovered === true) {
+              tsStatusNotices.push(h('div', { key: 'ts-ipv6', className: 'rm-notice rm-notice-warn', role: 'alert' },
+                fmt(tr('tsIpv6Uncovered'), {
+                  name: tsPlan.tailscaleName || tr('tsUnknown'),
+                  ipv4: tsFacts.ipv4 || tr('tsUnknown'),
+                })))
+            }
+          } else if (tsPlan.kind === 'lan-fallback') {
+            tsStatusNotices.push(h('div', { key: 'ts-fallback', className: 'rm-notice rm-notice-warn', role: 'alert' },
+              fmt(tr('tsFallback'), {
+                reason: tr('tsReason_' + tsPlan.fallbackReason, tsPlan.fallbackReason || ''),
+              })))
+          }
+        }
+
+        var tsUnreachableNotices = []
+        if (tsUnreachable) {
+          var tsUnreachableReason = status.unreachableReason
+            ? tr('tsReason_' + status.unreachableReason, status.unreachableReason)
+            : tr('tsUnknown')
+          tsUnreachableNotices.push(h('div', { key: 'ts-unreachable', className: 'rm-notice rm-notice-err', role: 'alert' },
+            fmt(tr('tsUnreachable'), {
+              host: tsPlan.advertisedHost || tr('tsUnknown'),
+              reason: tsUnreachableReason,
+            })))
+          if (candidateUrls.length > 0) {
+            tsUnreachableNotices.push(h('div', { key: 'ts-candidates', className: 'rm-notice' },
+              h('div', { className: 'rm-kv-label' }, tr('candidateLabel')),
+              h('div', { className: 'rm-actions', style: { marginTop: '6px' } },
+                candidateUrls.map(function (u) {
+                  return h('button', {
+                    key: u,
+                    type: 'button',
+                    className: 'rm-btn rm-btn-sm',
+                    onClick: function () { handleCopy(u, tr('copied')) },
+                  }, u)
+                }))))
+          } else {
+            tsUnreachableNotices.push(h('div', { key: 'ts-no-candidates', className: 'rm-notice rm-notice-warn' }, tr('tsNoCandidates')))
+          }
+        }
 
         var topbar = h('header', { className: 'rm-topbar' },
           standalone ? h('div', { className: 'rm-title-block' },
@@ -712,6 +893,9 @@
             }, tr('tabSettings'))))
 
         var connPanel = h('div', { role: 'tabpanel', style: { display: 'flex', flexDirection: 'column', gap: '16px' } },
+          tsModeOn && currentTlsMode === 'off'
+            ? h('div', { className: 'rm-notice rm-notice-warn', role: 'alert' }, tr('tsTlsOffWarning'))
+            : null,
           h('div', { className: 'rm-metrics' },
             h('div', { className: 'rm-metric' },
               h('div', { className: 'rm-metric-label' }, tr('metricState')),
@@ -728,6 +912,8 @@
             h('div', { className: 'rm-metric' },
               h('div', { className: 'rm-metric-label' }, tr('metricPort')),
               h('div', { className: 'rm-metric-val' }, status && status.port ? String(status.port) : '—'))),
+          tsUnreachableNotices,
+          tsStatusNotices,
           loadError ? h('div', { className: 'rm-notice rm-notice-err', role: 'alert' }, loadError) : null,
           status && status.error ? h('div', { className: 'rm-notice rm-notice-err', role: 'alert' }, tr('errorLabel') + '：' + status.error) : null,
           status && status.warning ? h('div', { className: 'rm-notice rm-notice-warn' }, tr('warningLabel') + '：' + status.warning) : null,
@@ -759,7 +945,7 @@
                   }, busy ? tr('refreshing') : tr('refresh')))),
               h('div', { className: 'rm-kv' },
                 h('div', { className: 'rm-kv-row' },
-                  h('span', { className: 'rm-kv-label' }, tr('accessUrlLabel')),
+                  h('span', { className: 'rm-kv-label' }, tr(tsModeOn ? 'accessUrlTsLabel' : 'accessUrlLabel')),
                   h('div', { className: 'rm-url-box' },
                     h('code', { className: 'rm-mono' }, origin || tr('notRunningUrl')),
                     h('button', {
@@ -768,7 +954,17 @@
                       disabled: !origin,
                       onClick: function () { handleCopy(origin, tr('copied')) },
                     }, tr('copyUrl')))),
-                h('div', { className: 'rm-kv-row' },
+                tsModeOn && lanOrigin ? h('div', { className: 'rm-kv-row' },
+                  h('span', { className: 'rm-kv-label' }, tr('lanUrlLabel')),
+                  h('div', { className: 'rm-url-box' },
+                    h('code', { className: 'rm-mono' }, lanOrigin),
+                    h('button', {
+                      type: 'button',
+                      className: 'rm-btn rm-btn-sm',
+                      disabled: !lanOrigin,
+                      onClick: function () { handleCopy(lanOrigin, tr('copied')) },
+                    }, tr('copyUrl')))) : null,
+                tsUnreachable ? null : h('div', { className: 'rm-kv-row' },
                   h('span', { className: 'rm-kv-label' }, tr('tokenUrlLabel')),
                   h('div', { className: 'rm-url-box' },
                     h('code', { className: 'rm-mono' }, tokenUrl ? (revealToken ? tokenUrl : maskTokenUrl(tokenUrl)) : tr('notRunningUrl')),
@@ -801,7 +997,7 @@
                       onClick: function () { handleCopy(caCertUrl, tr('copied')) },
                     }, tr('caCertCopy'))),
                   h('span', { className: 'rm-field-desc' }, tr('caCertHint'))) : null,
-                candidateUrls.length > 1 ? h('div', { className: 'rm-kv-row' },
+                !tsUnreachable && candidateUrls.length > 1 ? h('div', { className: 'rm-kv-row' },
                   h('span', { className: 'rm-kv-label' }, tr('candidateLabel')),
                   h('div', { className: 'rm-actions' }, candidateUrls.map(function (u) {
                     return h('button', {
@@ -832,7 +1028,7 @@
                       disabled: busy,
                       onClick: function () { setConfirmTarget('rotate') },
                     }, tr('rotateToken'))))),
-            h('section', { className: 'rm-card' },
+            tsUnreachable ? null : h('section', { className: 'rm-card' },
               h('div', { className: 'rm-card-head' },
                 h('h2', { className: 'rm-card-title' }, tr('cardQr')),
                 h('div', { className: 'rm-tabs' },
@@ -850,6 +1046,7 @@
                   }, tr('qrModeToken')))),
               qrMode === 'ticket'
                 ? h('div', { className: 'rm-qr-wrap' },
+                  qrError ? h('div', { className: 'rm-notice rm-notice-err', role: 'alert' }, qrError) : null,
                   qrTicket && qrTicket.qr ? h(QrSvg, { qr: qrTicket.qr, label: tr('qrModeTicket') }) : null,
                   h('p', { className: 'rm-qr-hint' },
                     qrTicket ? fmt(tr('qrExpires'), { time: formatTime(qrTicket.expiresAt) }) + ' · ' + tr('qrHintTicket')
@@ -932,14 +1129,17 @@
                         }, tr('kick'))))
                   }))))))
 
-        var renderFieldRow = function (key, control) {
+        var renderFieldRow = function (key, control, opts) {
+          var o = opts || {}
           return h('div', { key: key, className: 'rm-field-row' },
             h('div', null,
               h('div', { className: 'rm-field-name' }, tr(key)),
               h('div', { className: 'rm-field-desc' }, tr('explain_' + key))),
             h('div', { className: 'rm-field-ctrl' }, control),
-            h('div', { className: 'rm-field-fb' }, feedback[key] || ''))
+            h('div', { className: 'rm-field-fb', id: o.fbId, role: o.fbRole }, feedback[key] || ''))
         }
+
+        var tsFormOn = formVal.tailscale === true
 
         var currentHost = formVal.host !== undefined ? String(formVal.host) : 'auto'
         var hostOptions = [
@@ -950,8 +1150,58 @@
         }))
         var hostInOptions = hostOptions.some(function (opt) { return opt.value === currentHost })
 
+        var tsNotices = []
+        if (tsModeOn && tsPlan) {
+          tsNotices.push(h('div', { key: 'ts-exposure', className: 'rm-notice rm-notice-warn', role: 'alert' },
+            tr(tsPlan.bindPolicy === 'ipv4-only' ? 'tsExposureIpv4' : 'tsExposureDual')))
+          if (currentTlsMode === 'off') {
+            tsNotices.push(h('div', { key: 'ts-tls', className: 'rm-notice rm-notice-warn', role: 'alert' }, tr('tsTlsOffWarning')))
+          }
+        }
+        if (tsPlan) {
+          if (tsPlan.kind === 'lan-fallback') {
+            var tsFallbackReason = tr('tsReason_' + tsPlan.fallbackReason, tsPlan.fallbackReason || '')
+            tsNotices.push(h('div', { key: 'ts-fallback', className: 'rm-notice rm-notice-warn', role: 'alert' },
+              fmt(tr('tsFallback'), { reason: tsFallbackReason })))
+          }
+          if (tsPlan.stale === true) {
+            tsNotices.push(h('div', { key: 'ts-stale', className: 'rm-notice rm-notice-warn', role: 'alert' }, tr('tsStale')))
+          }
+          if (tsPlan.manualHostState === 'invalid') {
+            tsNotices.push(h('div', { key: 'ts-invalid', className: 'rm-notice rm-notice-err', role: 'alert' },
+              fmt(tr('tsInvalidHost'), { issue: tsPlan.manualHostIssue || tr('tsUnknown') })))
+          }
+          if (tsPlan.manualHostState === 'unverified') {
+            tsNotices.push(h('div', { key: 'ts-unverified', className: 'rm-notice rm-notice-warn', role: 'alert' },
+              fmt(tr('tsUnverified'), {
+                detected: tsFacts.selfDnsName || tr('tsUnknown'),
+                active: tsPlan.advertisedHost || tr('tsUnknown'),
+              })))
+          }
+          if ((tsPlan.manualHostState === 'verified-tailscale' || tsPlan.manualHostState === 'verified-lan' || tsPlan.manualHostState === 'equals-detected')
+            && tsFacts.selfDnsName && tsFacts.selfDnsName !== tsPlan.tailscaleName) {
+            tsNotices.push(h('div', { key: 'ts-mismatch', className: 'rm-notice', role: 'alert' },
+              fmt(tr('tsMismatch'), { detected: tsFacts.selfDnsName, active: tsPlan.advertisedHost || tr('tsUnknown') })))
+          }
+          if (tsPlan.ipv6Uncovered === true && tsPlan.kind === 'tailscale') {
+            tsNotices.push(h('div', { key: 'ts-ipv6', className: 'rm-notice rm-notice-warn', role: 'alert' },
+              fmt(tr('tsIpv6Uncovered'), {
+                name: tsPlan.tailscaleName || tr('tsUnknown'),
+                ipv4: tsFacts.ipv4 || tr('tsUnknown'),
+              })))
+          }
+          if (tsPlan.kind === 'tailscale') {
+            tsNotices.push(h('div', { key: 'ts-active', className: 'rm-notice', role: 'status' },
+              fmt(tr('tsActiveName'), {
+                name: tsPlan.advertisedHost || tsPlan.tailscaleName || tr('tsUnknown'),
+                source: tsPlan.nameSource === 'manual' ? tr('tsSourceManual') : tr('tsSourceDetected'),
+              })))
+          }
+        }
+
         var settingsPanel = h('div', { role: 'tabpanel', style: { display: 'flex', flexDirection: 'column', gap: '16px' } },
           !formSource ? h('div', { className: 'rm-notice' }, tr('formUnavailable')) : null,
+          tsNotices,
           h('section', { className: 'rm-card' },
             h('div', { className: 'rm-card-head' }, h('h2', { className: 'rm-card-title' }, tr('cardVolatile'))),
             renderFieldRow('enabled', h(SwitchButton, {
@@ -965,7 +1215,7 @@
               h('select', {
                 className: 'rm-select',
                 value: hostInOptions ? currentHost : '__custom__',
-                disabled: !formSource,
+                disabled: !formSource || tsModeOn,
                 onChange: function (e) {
                   var v = e.target.value
                   if (v !== '__custom__') mutateVolatile('host', v)
@@ -977,12 +1227,13 @@
                 className: 'rm-input',
                 type: 'text',
                 defaultValue: currentHost,
-                disabled: !formSource,
+                disabled: !formSource || tsModeOn,
                 onBlur: function (e) {
                   var v = e.target.value.trim()
                   if (v && v !== currentHost) mutateVolatile('host', v)
                 },
-              }))),
+              }),
+              tsModeOn ? h('div', { className: 'rm-field-desc' }, tr('hostIgnoredByTailscale')) : null)),
             renderFieldRow('port', h('input', {
               className: 'rm-input',
               type: 'number',
@@ -1044,7 +1295,37 @@
             },
             h('option', { value: 'off' }, tr('tlsOff')),
             h('option', { value: 'self-signed' }, tr('tlsSelfSigned')),
-            h('option', { value: 'custom' }, tr('tlsCustom'))))),
+            h('option', { value: 'custom' }, tr('tlsCustom')))),
+            renderFieldRow('tailscale', h(SwitchButton, {
+              checked: tsFormOn,
+              disabled: !formSource,
+              labelOn: tr('toggleOn'),
+              labelOff: tr('toggleOff'),
+              onToggle: function (next) { mutateVolatile('tailscale', next) },
+            })),
+            renderFieldRow('tailscaleHost', h('input', {
+              className: 'rm-input',
+              type: 'text',
+              defaultValue: formVal.tailscaleHost !== undefined ? String(formVal.tailscaleHost) : '',
+              placeholder: tr('tailscaleHostAuto'),
+              disabled: !formSource || !tsFormOn,
+              'aria-describedby': 'rm-fb-tailscaleHost',
+              onBlur: function (e) {
+                var normalized = normalizeTailscaleHost(e.target.value)
+                if (normalized === '') {
+                  setTsHostInvalid(false)
+                  mutateVolatile('tailscaleHost', '')
+                  return
+                }
+                if (!isValidTailscaleHost(normalized)) {
+                  setTsHostInvalid(true)
+                  setFieldFb('tailscaleHost', tr('tsHostInvalid'))
+                  return
+                }
+                setTsHostInvalid(false)
+                mutateVolatile('tailscaleHost', normalized)
+              },
+            }), { fbId: 'rm-fb-tailscaleHost', fbRole: tsHostInvalid ? 'alert' : undefined })),
           h('section', { className: 'rm-card' },
             h('div', { className: 'rm-card-head' }, h('h2', { className: 'rm-card-title' }, tr('cardIdentity'))),
             renderFieldRow('upstreamMode', h('div', { className: 'rm-field-ctrl-row' },
@@ -1175,7 +1456,10 @@
           }
           return Promise.resolve(connection.rpc.call('/api', RPC_NAMESPACE + '/' + endpoint, payload || {})).then(function (result) {
             if (!result || result.ok === undefined || result.ok === false) {
-              throw new Error(messageOf(result && result.error) || (endpoint + ' was refused'))
+              var rpcError = new Error(messageOf(result && result.error) || (endpoint + ' was refused'))
+              var errorInfo = result && result.error
+              if (errorInfo && typeof errorInfo === 'object' && typeof errorInfo.code === 'string') rpcError.code = errorInfo.code
+              throw rpcError
             }
             return result.value
           })
@@ -1303,7 +1587,11 @@
         }, PACKAGE + ': sidebar entry')
       }
 
-      return { inject: inject, apply: apply }
+      var exported = { inject: inject, apply: apply }
+      if (globalThis.__DSH_REMOTE_CLIENT_TEST__ === true) {
+        exported.isValidTailscaleHost = isValidTailscaleHost
+      }
+      return exported
     },
   })
 })()

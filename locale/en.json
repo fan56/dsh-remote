@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "dsh-remote",
-    "description": "Expose the official dsh web UI over your local network with HTTPS, token, and QR sign-in.",
+    "description": "Expose the official dsh web UI over your local network or securely from outside via Tailscale, with HTTPS, token, and QR sign-in.",
     "detail": "detail/DETAIL.md"
   }
 }
