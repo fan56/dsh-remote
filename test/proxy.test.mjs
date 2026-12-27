@@ -427,3 +427,113 @@ test('RemoteProxyServer serves HTTPS with Secure cookies, CA download, and WSS t
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('RemoteProxyServer accepts explicit listenOptions for dual-stack IPv6 binding', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'dsh-remote-listen-opts-'))
+  const auth = new RemoteAuthManager({ store: new StateStore(path.join(dir, 'state.json')) })
+  await auth.init()
+  const proxy = new RemoteProxyServer({
+    bindHost: '::',
+    port: 0,
+    auth,
+    listenOptions: { ipv6Only: false },
+    upstream: {
+      mode: 'in-process',
+      endpoint: { protocol: 'http:', host: '127.0.0.1', port: 1 },
+      async getAuthHeaders() { return {} },
+      revokeDevice() {},
+      async dispose() {},
+    },
+  })
+  let proxyPort
+  try {
+    proxyPort = await proxy.listen()
+  } catch (error) {
+    if (error?.code === 'EAFNOSUPPORT' || error?.code === 'EADDRNOTAVAIL' || error?.code === 'EPROTONOSUPPORT') {
+      await proxy.close()
+      await rm(dir, { recursive: true, force: true })
+      t.skip(`IPv6 unavailable on this host: ${error.code}`)
+      return
+    }
+    await proxy.close()
+    await rm(dir, { recursive: true, force: true })
+    throw error
+  }
+  try {
+    assert.equal(proxy.boundHost, '::')
+    const res = await fetch(`http://127.0.0.1:${proxyPort}/_remote_auth/login`)
+    assert.equal(res.status, 200)
+    await res.text()
+  } finally {
+    await proxy.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('RemoteProxyServer without listenOptions keeps positional listen(port, host, callback) call', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'dsh-remote-listen-pos-'))
+  const auth = new RemoteAuthManager({ store: new StateStore(path.join(dir, 'state.json')) })
+  await auth.init()
+  const proxy = new RemoteProxyServer({
+    bindHost: '127.0.0.1',
+    port: 0,
+    auth,
+    upstream: {
+      mode: 'in-process',
+      endpoint: { protocol: 'http:', host: '127.0.0.1', port: 1 },
+      async getAuthHeaders() { return {} },
+      revokeDevice() {},
+      async dispose() {},
+    },
+  })
+  let capturedArgs = null
+  const originalListen = proxy.server.listen.bind(proxy.server)
+  proxy.server.listen = (...args) => {
+    capturedArgs = args
+    return originalListen(...args)
+  }
+  try {
+    const port = await proxy.listen()
+    assert.equal(typeof port, 'number')
+    assert.equal(capturedArgs.length, 3)
+    assert.equal(typeof capturedArgs[0], 'number')
+    assert.equal(capturedArgs[1], '127.0.0.1')
+    assert.equal(typeof capturedArgs[2], 'function')
+    assert.equal(proxy.boundHost, '127.0.0.1')
+  } finally {
+    await proxy.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('RemoteProxyServer surfaces EADDRINUSE without retry and close() is safe afterwards', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'dsh-remote-listen-busy-'))
+  const blocker = http.createServer()
+  const occupiedPort = await listen(blocker)
+  const auth = new RemoteAuthManager({ store: new StateStore(path.join(dir, 'state.json')) })
+  await auth.init()
+  const proxy = new RemoteProxyServer({
+    bindHost: '127.0.0.1',
+    port: occupiedPort,
+    auth,
+    upstream: {
+      mode: 'in-process',
+      endpoint: { protocol: 'http:', host: '127.0.0.1', port: 1 },
+      async getAuthHeaders() { return {} },
+      revokeDevice() {},
+      async dispose() {},
+    },
+  })
+  try {
+    await assert.rejects(proxy.listen(), (error) => {
+      assert.equal(error.code, 'EADDRINUSE')
+      return true
+    })
+    assert.equal(proxy.port, undefined)
+    assert.equal(proxy.boundHost, undefined)
+    await proxy.close()
+  } finally {
+    await close(blocker)
+    await rm(dir, { recursive: true, force: true })
+  }
+})

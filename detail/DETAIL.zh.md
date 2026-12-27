@@ -11,6 +11,7 @@
 - **令牌与扫码登录**：256 位随机访问令牌 + 120 秒一次性扫码票据 + `HttpOnly; SameSite=Lax` 签名会话 Cookie（HTTPS 下自动带 `Secure`）。
 - **原生局域网 HTTPS**：支持 `off` / `self-signed`（本地 CA 动态签发 IP SAN 证书，提供 `/_remote_auth/ca.crt` 下载信任）/ `custom`（自有 PEM 证书与私钥）。
 - **设备管理**：面板实时查看在线设备、单台/全部踢下线、一键轮换令牌。
+- **Tailscale MagicDNS 访问**：可选的 Tailscale 模式会改用本机 MagicDNS 域名（`https://machine1.tailabcd.ts.net:<端口>/`）生成二维码和登录链接，手机在 tailnet 里或使用流量都能扫码直达。
 
 ## 双模式
 
@@ -34,6 +35,7 @@ Desktop App 请在 **插件** 页面安装 `@aiwayds/dsh-remote`。安装后重�
 | 场景 | 做什么 |
 | --- | --- |
 | 手机扫码 | 打开 **远程访问** 面板（或 `/remote qr`），用 Chrome 扫码登录 |
+| 通过 Tailscale 扫码 | 在 **远程访问** 面板打开 `tailscale`，用 tailnet 里的手机扫码 |
 | 电脑浏览器打开 | 在 **远程访问** 面板复制登录链接，或运行 `/remote status` |
 | 开启局域网 HTTPS | 将 `tlsMode` 设为 `self-signed`，下载并信任 `/_remote_auth/ca.crt` |
 | 踢下线与轮换 | 在面板操作，或使用 `/remote kick [id\|all]`、`/remote rotate` |

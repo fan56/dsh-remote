@@ -184,6 +184,7 @@ export interface RemoteProxyServerOptions {
   readonly upstream: UpstreamTarget
   readonly tls?: RemoteProxyTlsOptions
   readonly onError?: (message: string, error?: unknown) => void
+  readonly listenOptions?: { readonly ipv6Only?: boolean }
 }
 
 export class RemoteProxyServer {
@@ -193,9 +194,11 @@ export class RemoteProxyServer {
   private readonly upstream: UpstreamTarget
   private readonly tlsOptions: RemoteProxyTlsOptions | undefined
   private readonly onError: ((message: string, error?: unknown) => void) | undefined
+  private readonly listenOptions: { readonly ipv6Only?: boolean } | undefined
   private readonly server: http.Server | https.Server
   private readonly openSockets = new Set<Duplex>()
   private listenedPort: number | undefined
+  private listenedHost: string | undefined
   private closed = false
 
   constructor(options: RemoteProxyServerOptions) {
@@ -205,6 +208,7 @@ export class RemoteProxyServer {
     this.upstream = options.upstream
     this.tlsOptions = options.tls
     this.onError = options.onError
+    this.listenOptions = options.listenOptions
     const onRequest = (req: IncomingMessage, res: ServerResponse): void => {
       void this.handleHttpRequest(req, res)
     }
@@ -238,6 +242,10 @@ export class RemoteProxyServer {
     return this.bindHost
   }
 
+  get boundHost(): string | undefined {
+    return this.listenedHost
+  }
+
   async listen(): Promise<number> {
     if (this.listenedPort !== undefined) return this.listenedPort
     await new Promise<void>((resolve, reject) => {
@@ -246,7 +254,7 @@ export class RemoteProxyServer {
         reject(err)
       }
       this.server.once('error', onError)
-      this.server.listen(this.requestedPort, this.bindHost, () => {
+      const onListening = (): void => {
         this.server.off('error', onError)
         const address = this.server.address() as AddressInfo | null
         if (address === null) {
@@ -254,8 +262,14 @@ export class RemoteProxyServer {
           return
         }
         this.listenedPort = address.port
+        this.listenedHost = this.bindHost
         resolve()
-      })
+      }
+      if (this.listenOptions !== undefined) {
+        this.server.listen({ port: this.requestedPort, host: this.bindHost, ...this.listenOptions }, onListening)
+      } else {
+        this.server.listen(this.requestedPort, this.bindHost, onListening)
+      }
     })
     return this.listenedPort!
   }
@@ -263,6 +277,7 @@ export class RemoteProxyServer {
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true
+    if (this.listenedPort === undefined) return
     this.server.closeAllConnections?.()
     for (const socket of [...this.openSockets]) {
       try { socket.destroy() } catch { /* already closed */ }

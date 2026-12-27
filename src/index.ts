@@ -12,7 +12,8 @@
  * @module @aiwayds/dsh-remote
  */
 
-import { readFileSync } from 'node:fs'
+import { promises as dnsPromises } from 'node:dns'
+import { constants as fsConstants, promises as fsPromises, readFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
 import {
   Config,
@@ -28,10 +29,12 @@ import {
 } from './config.ts'
 import { RemoteManager, type RemoteStatus } from './manager.ts'
 import { discoverNetworkInterfaces, formatOrigin, resolveBindTarget } from './network.ts'
-import { PANEL_API_PREFIX, PANEL_ENDPOINTS, registerPanelRpc } from './panel-rpc.ts'
+import { PANEL_API_PREFIX, PANEL_ENDPOINTS, formatQrUnreachableMessage, registerPanelRpc } from './panel-rpc.ts'
 import { RemoteProxyServer } from './proxy.ts'
 import { buildQrSvgData, renderTerminalQr } from './qr.ts'
 import { StateStore, resolveStatePath } from './state-store.ts'
+import { defaultExec, probeTailscale } from './tailscale.ts'
+import type { TailscaleRuntime } from './tailscale-plan.ts'
 import { resolveTlsDir, resolveTlsMaterial, type TlsMaterial, type TlsMode } from './tls.ts'
 import {
   InProcessUpstream,
@@ -64,7 +67,13 @@ export {
   canUseInProcess,
   discoverNetworkInterfaces,
   formatOrigin,
+  formatQrResult,
+  formatQrUnreachableMessage,
+  formatStatusText,
+  isExecutableFile,
+  isTailscaleMode,
   liveConfig,
+  lookupWithTimeout,
   projectLiveConfig,
   readConfigValue,
   renderTerminalQr,
@@ -104,25 +113,77 @@ function readPackageVersion(): string {
   return ''
 }
 
-function formatStatusText(status: RemoteStatus): string {
+function isTailscaleMode(status: Pick<RemoteStatus, 'tailscalePlan'>): boolean {
+  return status.tailscalePlan !== undefined && status.tailscalePlan.kind !== 'legacy'
+}
+
+async function isExecutableFile(path: string): Promise<boolean> {
+  try {
+    const stats = await fsPromises.stat(path)
+    if (!stats.isFile()) return false
+    await fsPromises.access(path, fsConstants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function lookupWithTimeout(name: string, timeoutMs: number): Promise<readonly string[] | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const timeout = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), timeoutMs)
+      timer.unref()
+    })
+    const lookup = dnsPromises.lookup(name, { all: true }).then(entries => entries.map(entry => entry.address))
+    return await Promise.race([lookup, timeout])
+  } catch {
+    return undefined
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+function formatStatusText(status: RemoteStatus, tailscaleMode: boolean = isTailscaleMode(status)): string {
   const lines = [
     `dsh-remote v${status.version || '0.0.0'} — state: ${status.state} (enabled: ${String(status.enabled)})`,
     `mode: ${status.upstreamMode ?? status.configuredMode} (configured: ${status.configuredMode}, profile: ${status.upstreamProfile})`,
   ]
+  const unreachable = tailscaleMode && status.state === 'running' && status.advertisedReachable === false
   if (status.origin !== undefined) {
-    lines.push(`url: ${status.tokenLoginUrl ?? status.origin}`)
+    if (unreachable) {
+      lines.push(`url: ${status.origin} — unreachable (${status.unreachableReason ?? 'unknown'})`)
+      lines.push(status.candidateUrls.length > 0
+        ? `candidates: ${status.candidateUrls.join(', ')}`
+        : 'candidates: (none; run /remote restart to re-detect)')
+    } else {
+      lines.push(`url: ${status.tokenLoginUrl ?? status.origin}`)
+    }
   }
   lines.push(`tls: ${status.tlsMode}${status.protocol === undefined ? '' : ` (${status.protocol.slice(0, -1).toUpperCase()})`}`)
   if (status.caCertUrl !== undefined) {
     lines.push(`ca-cert: ${status.caCertUrl}`)
   }
-  if (status.candidateUrls.length > 1) {
+  if (!unreachable && status.candidateUrls.length > 1) {
     lines.push(`candidates: ${status.candidateUrls.join(', ')}`)
   }
   lines.push(`devices: ${String(status.devices.length)}`)
   if (status.warning !== undefined) lines.push(`warning: ${status.warning}`)
   if (status.error !== undefined) lines.push(`error: ${status.error}`)
   return lines.join('\n')
+}
+
+function formatQrResult(
+  status: RemoteStatus,
+  tailscaleMode: boolean = isTailscaleMode(status),
+): { kind: 'success' | 'error'; text: string } {
+  if (status.tokenLoginUrl === undefined) {
+    return { kind: 'error', text: 'dsh-remote is not running. Run /remote on first.' }
+  }
+  if (tailscaleMode && status.state === 'running' && status.advertisedReachable === false) {
+    return { kind: 'error', text: formatQrUnreachableMessage(status) }
+  }
+  return { kind: 'success', text: `${status.tokenLoginUrl}\n${renderTerminalQr(status.tokenLoginUrl)}` }
 }
 
 export function apply(ctx: Context, rawConfig?: Config): void {
@@ -143,11 +204,24 @@ export function apply(ctx: Context, rawConfig?: Config): void {
     return Object.freeze({ ...current, enabled: enabledOverride })
   }
 
+  const tailscaleRuntime: TailscaleRuntime = {
+    cache: { view: undefined, facts: undefined },
+    probe: (timeoutMs) => probeTailscale({
+      platform: process.platform,
+      env: process.env,
+      exec: defaultExec,
+      access: isExecutableFile,
+      timeoutMs,
+    }),
+    resolveName: (name, timeoutMs) => lookupWithTimeout(name, timeoutMs),
+  }
+
   const manager = new RemoteManager({
     ctx: ctx as unknown as HostContextLike,
     store,
     getConfig: effectiveConfig,
     getVersion: readPackageVersion,
+    tailscale: tailscaleRuntime,
   })
 
   // React to host live volatile-config updates without polling.
@@ -240,7 +314,7 @@ export function apply(ctx: Context, rawConfig?: Config): void {
     if (commands !== undefined && typeof commands.register === 'function') {
       const disposeCmd = commands.register({
         name: 'remote',
-        description: '控制局域网 Web 远程入口（status | on | off | rotate | kick | qr）',
+        description: '控制局域网 Web 远程入口（status | on | off | rotate | kick | qr；开启 Tailscale 模式后使用 Tailscale 域名）',
         handler: async (invocation) => {
           const parts = (invocation.args ?? '').trim().split(/\s+/).filter(Boolean)
           const sub = (parts[0] ?? 'status').toLowerCase()
@@ -272,11 +346,7 @@ export function apply(ctx: Context, rawConfig?: Config): void {
               return { kind: ok ? 'success' : 'error', text: ok ? `Disconnected device ${id}.` : `Device ${id} not found.` }
             }
             if (sub === 'qr') {
-              const status = await manager.getStatus()
-              if (status.tokenLoginUrl === undefined) {
-                return { kind: 'error', text: 'dsh-remote is not running. Run /remote on first.' }
-              }
-              return { kind: 'success', text: `${status.tokenLoginUrl}\n${renderTerminalQr(status.tokenLoginUrl)}` }
+              return formatQrResult(await manager.getStatus())
             }
             return { kind: 'error', text: 'Usage: /remote [status|on|off|rotate|kick [id|all]|qr]' }
           } catch (error) {

@@ -85,3 +85,107 @@ test('panel-rpc registers all 8 endpoints and enforces envelope & payload valida
   for (const d of env.disposers) d()
   assert.equal(env.routes.size, 0)
 })
+
+test('65 qr-ticket RPC reports not_running and address_unreachable errors', async () => {
+  const runningStatus = {
+    version: '0.2.0',
+    state: 'running',
+    enabled: true,
+    configuredMode: 'auto',
+    upstreamMode: 'in-process',
+    upstreamProfile: 'web',
+    origin: 'http://fakebox.tailfake.ts.net:3890',
+    tokenLoginUrl: 'http://fakebox.tailfake.ts.net:3890/?token=fixture-token',
+    port: 3890,
+    devices: [],
+    candidateUrls: [],
+    tailscaleMode: true,
+    ts: 1700000000000,
+  }
+  const tsPlan = { kind: 'tailscale', advertisedHost: 'fakebox.tailfake.ts.net' }
+
+  const stoppedEnv = makeEnv({
+    createQrTicket: async () => ({ ...runningStatus, state: 'stopped', advertisedReachable: false }),
+  })
+  const stopped = await stoppedEnv.call('qr-ticket', { action: 'create' })
+  assert.equal(stopped.json.result.ok, false)
+  assert.equal(stopped.json.result.error.code, 'not_running')
+  assert.equal(stopped.json.result.error.message, 'dsh-remote is not running.')
+
+  const unreachableStatus = {
+    ...runningStatus,
+    advertisedReachable: false,
+    unreachableReason: 'address-gone',
+    tailscalePlan: tsPlan,
+    candidateUrls: ['http://192.168.50.10:3890', 'http://100.64.10.2:3890'],
+  }
+  const unreachableEnv = makeEnv({
+    createQrTicket: async () => unreachableStatus,
+  })
+  const unreachable = await unreachableEnv.call('qr-ticket', { action: 'create' })
+  assert.equal(unreachable.json.result.ok, false)
+  assert.equal(unreachable.json.result.error.code, 'address_unreachable')
+  assert.equal(
+    unreachable.json.result.error.message,
+    'dsh-remote is running, but its advertised address fakebox.tailfake.ts.net is unreachable (address-gone). Try: http://192.168.50.10:3890, http://100.64.10.2:3890. Run /remote status for details.',
+  )
+  assert.match(unreachable.json.result.error.message, /192\.168\.50\.10:3890/)
+  assert.match(unreachable.json.result.error.message, /100\.64\.10\.2:3890/)
+
+  const noCandidateEnv = makeEnv({
+    createQrTicket: async () => ({ ...unreachableStatus, candidateUrls: [] }),
+  })
+  const noCandidate = await noCandidateEnv.call('qr-ticket', { action: 'create' })
+  assert.equal(noCandidate.json.result.ok, false)
+  assert.equal(noCandidate.json.result.error.code, 'address_unreachable')
+  assert.match(noCandidate.json.result.error.message, /\/remote restart/)
+  assert.match(noCandidate.json.result.error.message, /No alternative address is available\./)
+  assert.equal(
+    noCandidate.json.result.error.message,
+    'dsh-remote is running, but its advertised address fakebox.tailfake.ts.net is unreachable (address-gone). No alternative address is available. Run /remote restart to re-detect.',
+  )
+})
+
+test('R8 qr-ticket create with Tailscale mode off and not running matches v0.2.0 ok result', async () => {
+  const stoppedStatus = {
+    version: '0.2.0',
+    state: 'stopped',
+    enabled: false,
+    configuredMode: 'auto',
+    upstreamMode: undefined,
+    upstreamProfile: 'web',
+    origin: undefined,
+    port: undefined,
+    devices: [],
+    candidateUrls: [],
+    tailscaleMode: false,
+    ts: 1700000000000,
+  }
+  const env = makeEnv({ createQrTicket: async () => stoppedStatus })
+  const result = await env.call('qr-ticket', { action: 'create' })
+  assert.equal(result.json.result.ok, true)
+  assert.notEqual(result.json.result.value.tailscaleMode, true)
+  assert.equal(result.json.result.value.state, 'stopped')
+})
+
+test('R9 qr-ticket create with Tailscale mode on and not running throws not_running', async () => {
+  const stoppedStatus = {
+    version: '0.2.0',
+    state: 'stopped',
+    enabled: false,
+    configuredMode: 'auto',
+    upstreamMode: undefined,
+    upstreamProfile: 'web',
+    origin: undefined,
+    port: undefined,
+    devices: [],
+    candidateUrls: [],
+    tailscaleMode: true,
+    ts: 1700000000000,
+  }
+  const env = makeEnv({ createQrTicket: async () => stoppedStatus })
+  const result = await env.call('qr-ticket', { action: 'create' })
+  assert.equal(result.json.result.ok, false)
+  assert.equal(result.json.result.error.code, 'not_running')
+  assert.equal(result.json.result.error.message, 'dsh-remote is not running.')
+})

@@ -1,0 +1,63 @@
+{
+  "Version": "1.80.0",
+  "TUN": true,
+  "BackendState": "Running",
+  "HaveNodeKey": true,
+  "AuthURL": "",
+  "TailscaleIPs": [
+    "100.64.1.2",
+    "fd7a:115c:a1e0::1"
+  ],
+  "Self": {
+    "ID": "n00000000000000CNTRL",
+    "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000000",
+    "HostName": "machine1",
+    "DNSName": "machine1.tailabcd.ts.net.",
+    "OS": "linux",
+    "UserID": 123456789,
+    "TailscaleIPs": [
+      "100.64.1.2",
+      "fd7a:115c:a1e0::1"
+    ],
+    "AllowedIPs": [
+      "100.64.1.2/32",
+      "fd7a:115c:a1e0::1/128"
+    ],
+    "Addrs": [],
+    "CurAddr": "",
+    "Relay": "",
+    "RxBytes": 0,
+    "TxBytes": 0,
+    "Created": "2026-01-01T00:00:00Z",
+    "LastWrite": "0001-01-01T00:00:00Z",
+    "LastSeen": "0001-01-01T00:00:00Z",
+    "Online": true,
+    "KeepAlive": false,
+    "ExitNode": false,
+    "ExitNodeOption": false,
+    "Active": true,
+    "PeerAPIURL": [],
+    "Capabilities": [],
+    "CapMap": {}
+  },
+  "Health": [],
+  "MagicDNSSuffix": "tailabcd.ts.net",
+  "CurrentTailnet": {
+    "Name": "example.net",
+    "MagicDNSSuffix": "tailabcd.ts.net",
+    "MagicDNSEnabled": true,
+    "StableID": "tsnetid-0000000000000000"
+  },
+  "CertDomains": [],
+  "ExtraRecords": [],
+  "Peer": {},
+  "User": {
+    "123456789": {
+      "ID": 123456789,
+      "LoginName": "user@example.com",
+      "DisplayName": "Example User",
+      "ProfilePicURL": ""
+    }
+  },
+  "ClientVersion": "1.80.0"
+}

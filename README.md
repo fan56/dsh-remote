@@ -23,6 +23,7 @@
 - **Token and QR sign-in.** 256-bit access token, 120s single-use QR tickets (URL fragment redeemed via POST), and HMAC-signed `HttpOnly; SameSite=Lax` cookies (`Secure` when HTTPS is on).
 - **Native LAN HTTPS.** `off` (default), `self-signed` (local Root CA + dynamic IP SAN certificates with `/_remote_auth/ca.crt` download), or `custom` (your own PEM cert/key, fail-closed).
 - **Device control.** Native **Remote** settings panel and `/remote` slash command to inspect online devices, kick any device immediately (drops active HTTP/SSE/WS sockets), and rotate tokens.
+- **Tailscale MagicDNS access.** Optional Tailscale mode advertises this machine's MagicDNS hostname (`https://machine1.tailabcd.ts.net:<port>/`) so phones in the tailnet or on cellular data can scan and connect.
 
 ## Install
 
@@ -45,9 +46,14 @@ Restart the host profile after installing.
 | Scenario | What to do |
 | --- | --- |
 | Scan from phone | Open the **Remote** panel (or run `/remote qr`) and scan the one-time QR code with Chrome |
+| Scan over Tailscale | Turn on `tailscale` in the **Remote** panel (or set `DSH_REMOTE_TAILSCALE=1`), then scan the QR code with a phone in the tailnet |
 | Open from another laptop | Copy the token login URL from the **Remote** panel or run `/remote status` |
 | Enable LAN HTTPS | Set `tlsMode` to `self-signed` in the **Remote** panel, download `/_remote_auth/ca.crt`, and trust it once on client devices |
 | Manage devices & tokens | Use the **Remote** panel or `/remote kick [id\|all]`, `/remote rotate`, `/remote off`, `/remote on` |
+
+## Tailscale MagicDNS
+
+Turn on `tailscale` in the **Remote** panel to serve the QR code and login link over your tailnet's MagicDNS hostname, with automatic detection and a manual `tailscaleHost` fallback. See the [configuration reference](docs/configuration.md) for exposure, troubleshooting, and certificate details.
 
 ## More details
 

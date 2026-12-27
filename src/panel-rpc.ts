@@ -40,6 +40,29 @@ class PanelRpcError extends Error {
   }
 }
 
+function advertisedHostOf(status: RemoteStatus): string {
+  const planHost = status.tailscalePlan?.advertisedHost
+  if (planHost !== undefined && planHost !== '') return planHost
+  if (status.origin !== undefined) {
+    try {
+      return new URL(status.origin).host
+    } catch {
+      // fall through
+    }
+  }
+  return status.advertisedHost ?? 'unknown'
+}
+
+export function formatQrUnreachableMessage(status: RemoteStatus): string {
+  const host = advertisedHostOf(status)
+  const reason = status.unreachableReason ?? 'unknown'
+  const head = `dsh-remote is running, but its advertised address ${host} is unreachable (${reason}).`
+  if (status.candidateUrls.length > 0) {
+    return `${head} Try: ${status.candidateUrls.join(', ')}. Run /remote status for details.`
+  }
+  return `${head} No alternative address is available. Run /remote restart to re-detect.`
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -132,9 +155,17 @@ export function registerPanelRpc(
       if (!isRecord(payload) || (payload.action !== 'create' && payload.action !== 'cancel')) {
         throw new PanelRpcError('invalid_input', 'qr-ticket requires { action: "create" | "cancel" }')
       }
-      return payload.action === 'create'
-        ? await deps.createQrTicket()
-        : await deps.cancelQrTicket()
+      if (payload.action === 'cancel') return await deps.cancelQrTicket()
+      const status = await deps.createQrTicket()
+      if (status.tailscaleMode === true) {
+        if (status.state !== 'running') {
+          throw new PanelRpcError('not_running', 'dsh-remote is not running.')
+        }
+        if (status.advertisedReachable === false) {
+          throw new PanelRpcError('address_unreachable', formatQrUnreachableMessage(status))
+        }
+      }
+      return status
     },
     'kick-device': async (payload) => {
       if (!isRecord(payload) || typeof payload.deviceId !== 'string' || payload.deviceId.trim() === '') {
