@@ -3,10 +3,16 @@
 All notable changes to dsh-remote are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
+
+### Added
+- **Adapt to DSH `0.4.0-rc.1` Plugin Detail `设置` tab (`plugins.bundle.config`):**
+  - Register `plugins.bundle.config` under `@aiwayds/dsh-remote` sharing `RowPage` with `formSource` bound (no `standalone: true`), keeping `plugins.row.config` and the 3-effect contract intact.
+  - Existing `navbarEntry` (`auto` / `show` / `hide`) continues to toggle the left-sidebar entry reactively.
 
 ### Changed
 - Switch license from Apache-2.0 to Apache 2.0-NC (source-available, No Claude exclusion; see LICENSE).
+- Bump CI/Release/Canary pinned DSH closure from `0.3.0-rc.4` to `0.4.0-rc.1`.
 
 ## [0.1.0] - 2026-12-25
 

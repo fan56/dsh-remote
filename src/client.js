@@ -1,8 +1,9 @@
 /*
  * @aiwayds/dsh-remote — Browser settings panel (classic script, no bundler).
  *
- * Registers the same `RowPage` component into `plugins.row.config` and `main`
- * (with `standalone: true` only on `main`), plus a toggleable sidebar entry
+ * Registers the same `RowPage` component into `plugins.row.config`,
+ * `plugins.bundle.config`, and `main` (with `standalone: true` only on `main`),
+ * plus a toggleable sidebar entry
  * in `sidebar.panellist`. Uses Scandinavian cool light/dark tokens switched via
  * `body[data-ds-dark-theme]`, container queries (`panel` / `topbar`), and
  * inline SVG QR codes rendered from server-provided path data.
@@ -1227,6 +1228,15 @@
             return formSource.mutate(ops, revision)
           },
         }
+
+        ctx.slots.inject('plugins.bundle.config', function () {
+          return ctx.slots.register({
+            name: 'plugins.bundle.config',
+            key: PACKAGE,
+            locale: NS,
+            inject: function () { return Object.assign({}, actions, { formSource: formSourceFace }) },
+          }, RowPage)
+        })
 
         ctx.slots.inject('main', function () {
           return ctx.slots.register({

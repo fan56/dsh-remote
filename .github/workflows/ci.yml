@@ -41,7 +41,7 @@ jobs:
         run: |
           # The supported dsh host is an EXPLICIT constant — bump SUPPORTED
           # only in a source-adaptation PR verified against that closure.
-          SUPPORTED='0.3.0-rc.4'
+          SUPPORTED='0.4.0-rc.1'
           DSH_VERSION="$SUPPORTED"
           DSH_DIR="${RUNNER_TEMP:-/tmp}/dsh-cli-install"
           install_dsh() {
@@ -80,7 +80,7 @@ jobs:
           echo "DSH_CLOSURE_DIR=${DSH_CLOSURE_DIR:?missing DSH_CLOSURE_DIR from pinned host install}"
           node - "$DSH_CLOSURE_DIR" <<'NODE'
           const fs = require('node:fs'), path = require('node:path')
-          const expected = '0.3.0-rc.4'
+          const expected = '0.4.0-rc.1'
           const hostDir = process.argv[2]
           const hostPkg = path.join(hostDir, 'dsh', 'package.json')
           const hostVer = fs.existsSync(hostPkg) ? JSON.parse(fs.readFileSync(hostPkg, 'utf8')).version : '<missing>'
