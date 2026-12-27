@@ -1,6 +1,6 @@
 {
   "name": "@aiwayds/dsh-remote",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Expose the authentic official dsh web UI over your local network with HTTPS, token, and QR sign-in.",
   "type": "module",
   "main": "lib/index.js",
