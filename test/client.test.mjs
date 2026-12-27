@@ -207,13 +207,22 @@ test('apply() registers 3 effects, shares RowPage across row & main, toggles sid
   assert.equal(sandbox._styles[0].dataset.plugin, '@aiwayds/dsh-remote')
 
   const rowReg = slotRegistrations.find(r => r.meta.name === 'plugins.row.config')
+  const bundleReg = slotRegistrations.find(r => r.meta.name === 'plugins.bundle.config')
   const mainReg = slotRegistrations.find(r => r.meta.name === 'main')
   const sidebarReg = slotRegistrations.find(r => r.meta.name === 'sidebar.panellist')
-  assert.ok(rowReg && mainReg && sidebarReg)
+  assert.ok(rowReg && bundleReg && mainReg && sidebarReg)
   assert.equal(rowReg.component, mainReg.component)
+  assert.equal(bundleReg.component, rowReg.component)
   assert.equal(rowReg.meta.key, '@aiwayds/dsh-remote#dsh-remote')
+  assert.equal(bundleReg.meta.key, '@aiwayds/dsh-remote')
+  assert.equal(bundleReg.meta.locale, 'dsh-remote')
   assert.equal(mainReg.meta.key, 'dsh-remote')
   assert.equal(rowReg.meta.inject().standalone, undefined)
+  assert.equal(bundleReg.meta.inject().standalone, undefined)
+  assert.ok(bundleReg.meta.inject().formSource)
+  assert.equal(typeof bundleReg.meta.inject().formSource.getSnapshot, 'function')
+  assert.equal(typeof bundleReg.meta.inject().formSource.subscribe, 'function')
+  assert.equal(typeof bundleReg.meta.inject().formSource.mutate, 'function')
   assert.equal(mainReg.meta.inject().standalone, true)
 
   // Every config key has non-empty label & explanation in both zh and en.
@@ -253,4 +262,107 @@ test('apply() registers 3 effects, shares RowPage across row & main, toggles sid
   assert.match(String(switches[0].props.children), /^(开|关|On|Off)$/)
   const qrSvgs = collectElements(tree, el => el.type === 'svg' && el.props?.className === 'rm-qr-svg')
   assert.equal(qrSvgs.length, 1)
+})
+
+test('plugins.bundle.config renders non-standalone cleanly when props.form is undefined and uses props.formSource', async () => {
+  const react = makeReact()
+  const { mod } = loadClientModule(react)
+  const slotRegistrations = []
+  let dicts = null
+  const formSnap = {
+    revision: 3,
+    value: { navbarEntry: 'auto', enabled: true, host: '0.0.0.0', port: 4444, tlsMode: 'self-signed' },
+  }
+  const mutated = []
+  const formSource = {
+    getSnapshot: () => formSnap,
+    subscribe: () => () => {},
+    mutate: async (ops, rev) => { mutated.push({ ops, rev }); return true },
+  }
+  let effectCount = 0
+
+  mod.apply({
+    locale: {
+      register(_ns, map) { dicts = map; return () => {} },
+      bind() { return (key) => dicts?.zh?.[key] ?? key },
+    },
+    connection: {
+      rpc: {
+        async call() {
+          return {
+            ok: true,
+            value: {
+              version: '0.1.0',
+              state: 'running',
+              enabled: true,
+              configuredMode: 'auto',
+              upstreamMode: 'in-process',
+              origin: 'https://192.168.1.25:4444',
+              protocol: 'https:',
+              port: 4444,
+              devices: [],
+              interfaces: [],
+              candidateUrls: [],
+            },
+          }
+        },
+      },
+    },
+    get(key) {
+      if (key === 'configForms') return { get: (id) => (id === 'dsh-remote' ? formSource : undefined) }
+      return undefined
+    },
+    effect(fn) {
+      effectCount++
+      return fn()
+    },
+    slots: {
+      inject(_name, factory) { return factory() },
+      register(meta, component) {
+        slotRegistrations.push({ meta, component })
+        return () => {}
+      },
+    },
+  })
+
+  assert.equal(effectCount, 3)
+  const bundleReg = slotRegistrations.find(r => r.meta.name === 'plugins.bundle.config')
+  const rowReg = slotRegistrations.find(r => r.meta.name === 'plugins.row.config')
+  assert.ok(bundleReg)
+  assert.equal(bundleReg.meta.key, '@aiwayds/dsh-remote')
+  assert.equal(bundleReg.component, rowReg.component)
+
+  const injected = bundleReg.meta.inject()
+  assert.equal(injected.standalone, undefined)
+  assert.equal(injected.form, undefined)
+  assert.ok(injected.formSource)
+
+  // Explicitly pass form: undefined to match DSH 0.4.0-rc.1 plugins.bundle.config.
+  const bundleProps = { ...injected, form: undefined }
+  react.render(react.createElement(bundleReg.component, bundleProps))
+  react.flushEffects()
+  await new Promise(resolve => setTimeout(resolve, 20))
+  let tree = react.render(react.createElement(bundleReg.component, bundleProps))
+
+  // Non-standalone root (no nested scroll class) and no duplicate page title.
+  assert.equal(tree.props.className, 'rm-page rm-row')
+  assert.doesNotMatch(tree.props.className, /rm-page-standalone/)
+  const titles = collectElements(tree, el => el.type === 'h1' && el.props?.className === 'rm-title')
+  assert.equal(titles.length, 0)
+
+  // Switch to settings tab and verify formSource drives fields without fallback notice.
+  const tabs = collectElements(tree, el => el.type === 'button' && el.props?.role === 'tab')
+  const settingsTab = tabs.find(el => el.props.children === dicts.zh.tabSettings)
+  assert.ok(settingsTab)
+  settingsTab.props.onClick()
+  tree = react.render(react.createElement(bundleReg.component, bundleProps))
+  const unavailableNotices = collectElements(tree, el => el.props?.className === 'rm-notice' && el.props?.children === dicts.zh.formUnavailable)
+  assert.equal(unavailableNotices.length, 0)
+
+  const portInputs = collectElements(tree, el => el.type === 'input' && el.props?.type === 'number' && el.props?.defaultValue === '4444')
+  assert.equal(portInputs.length, 1)
+  portInputs[0].props.onBlur({ target: { value: '5555' } })
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(mutated.length, 1)
+  assert.deepEqual(JSON.parse(JSON.stringify(mutated[0])), { ops: [{ op: 'set', path: ['port'], value: 5555 }], rev: 3 })
 })
